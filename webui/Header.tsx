@@ -16,7 +16,7 @@ const menuItems = (view) => view ? [
   { key: 'delete', label: 'Delete session', icon: IcTrash, title: 'delete this session', danger: true, rule: true },
 ] : [];
 
-const Header = ({ cfg, theme, sideOpen, onSideToggle, onThemeToggle, view, onAction, onDel, onClose,
+export const Header = ({ cfg, theme, sideOpen, onSideToggle, onThemeToggle, view, onAction, onDel, onClose,
                    model, onModelChange, models, visionModels, effort, onEffortChange }) => {
   const run = (key) => {
     if (key === 'open-vscode') {
@@ -71,5 +71,3 @@ const Header = ({ cfg, theme, sideOpen, onSideToggle, onThemeToggle, view, onAct
     </header>
   );
 };
-
-export { Header };

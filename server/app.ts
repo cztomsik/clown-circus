@@ -9,7 +9,6 @@ import { llm, REASONING_EFFORTS } from './llm.ts';
 const HEARTBEAT_MS = 15000;
 const WEBUI_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'webui');
 
-// Build the Express app (all routes wired here).
 export const buildApp = ({ manager }) => {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
@@ -20,7 +19,7 @@ export const buildApp = ({ manager }) => {
     if (req.path === '/' || req.path.startsWith('/vendor/')) res.setHeader('Cache-Control', 'no-cache');
     next();
   });
-  app.use(express.static(WEBUI_DIR)); // web UI at / (see WEB_UI.md)
+  app.use(express.static(WEBUI_DIR));
 
   // A write that lands after the client is gone (a live `event`, the heartbeat,
   // or a destroyed session's wind-down) would throw ERR_STREAM_WRITE_AFTER_END;

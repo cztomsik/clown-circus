@@ -9,8 +9,6 @@ const ErrorBox = ({ message }) => message
   ? <div class="mx-3 mt-2 p-2 px-2.5 border border-err text-err rounded whitespace-pre-wrap">{message}</div>
   : null;
 
-// The pane shown while no session is open: the brand mark, the /config
-// summary, the three most recent sessions (quick-open), and a usage hint.
 const Empty = ({ cfg, sessions, onSelect }) => {
   const recent = sessions
     .filter((s) => !s.archived)

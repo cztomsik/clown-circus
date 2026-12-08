@@ -52,7 +52,6 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
     return fromItems.length ? fromItems : Array.from(dt?.files ?? []);
   };
 
-  // Paste: pull image files from clipboardData.
   const onPaste = (e) => {
     const files = extractFiles(e.clipboardData);
     if (files.length) { e.preventDefault(); onAddFiles(files); }
@@ -122,7 +121,6 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
             ))}
           </div>
         ) : null}
-        {/* Field card: frames the textarea + action bar, lights up on focus. */}
         <div class={`border rounded-[15px] bg-field overflow-hidden transition
                     focus-within:border-accent focus-within:ring-[3px] focus-within:ring-accent/20
                     ${dragOver ? 'border-accent' : 'border-line'}`}>

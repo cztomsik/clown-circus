@@ -78,10 +78,7 @@ primary interface — the UI is just one client of it.
   `Menu`
   (icon-triggered dropdown: owns its open state — backdrop click / Escape /
   item select close it; items may be `danger` and/or carry a `rule`
-  separator). A class token lives with its primitive here when only that
-  component uses it; in `ui.ts` when shared.
-- **`webui/ui.ts`** — the shared Tailwind class tokens
-  (`PRE`). Component modules import them where needed.
+  separator). A class token lives with the component that uses it.
 - **`webui/api.ts`** — all client → server traffic, kept apart from the
   components (no DOM, no Preact, no JSX): the JSON `api()`/`post()` REST helpers
   and `openSessionEvents(id, handlers)`, which opens the per-session SSE

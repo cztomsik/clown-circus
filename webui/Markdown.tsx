@@ -80,8 +80,5 @@ const render = (text) =>
     (t) => `<div class="table-wrap">${t}</div>`,
   );
 
-// Markdown block. `cls` lets the caller keep its own layout tint (e.g. the
-// user's accent border/wash) — typography lives in the `.md` rules above,
-// which reference the theme tokens.
 export const Markdown = ({ text, cls = null }: { text: string; cls?: string | null }) =>
   <div class={cls ? `md ${cls}` : 'md'} dangerouslySetInnerHTML={{ __html: render(text) }} />;

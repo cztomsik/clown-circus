@@ -1,10 +1,10 @@
 import { useRef, useState, useEffect, useLayoutEffect } from 'preact/hooks';
-import { PRE } from './ui';
 import { Spinner, Dot, Guide } from './primitives';
 import { prettyArgs, parseArgs, reasoningText, firstLine, contentText } from './util';
 import { ToolCall, toolCallTitle } from './ToolCall';
 import { Markdown } from './Markdown';
 
+const PRE = 'm-0 py-2 px-2.5 whitespace-pre-wrap break-words';
 const Pre = ({ text, cls = PRE }) => <pre class={cls}>{text ?? ''}</pre>;
 
 // Whether a tool-result text looks like a failure: accept() renders tool
@@ -58,9 +58,6 @@ const pairCalls = (m, messages, i) => {
   return { m, consumed: results.size, pairs: m.tool_calls.map((tc) => ({ tc, result: results.get(tc.id) })) };
 };
 
-// Flatten messages into render blocks: an assistant turn with tool calls
-// absorbs its following tool results so each call+result renders together;
-// everything else stands alone.
 const buildBlocks = (messages) => {
   const blocks = [];
   for (let i = 0; i < messages.length; i++) {
@@ -98,7 +95,6 @@ const ToolPair = ({ tc, result, cwd }) => {
   const name = tc.function.name;
   const args = parseArgs(tc.function.arguments);
   const raw = prettyArgs(tc.function.arguments);
-  // Split the title into name / arg for the 3-tint layout.
   const title = toolCallTitle(name, args);
   const arg = title ? title.slice(name.length).trim() : (raw ? firstLine(raw, 60) : '');
   const failed = isToolError(result?.content);
@@ -166,8 +162,6 @@ const runRows = (blocks, cwd) => {
 // here.
 const Message = ({ m }) => {
   if (m.role === 'system') {
-    // System prompt: a circular disclosure disc with a rotating chevron,
-    // replacing the generic bullet.
     return (
       <details class="q-activity disc">
         <summary class="flex items-center gap-2 py-1.5 cursor-pointer select-none list-none">
@@ -266,7 +260,6 @@ const Working = ({ tool }) => {
   );
 };
 
-// Distance (from the bottom) that still counts as "pinned".
 const NEAR_BOTTOM = 80;
 
 // List of messages. Keeps the container scrolled to the newest turn (and to

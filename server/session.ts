@@ -12,8 +12,6 @@ const MAX_EVENTS = 500; // bounded per-session replay ring for SSE `?since`
 // it exceeds this many bytes; smaller results are kept verbatim.
 const TOOL_RESULT_KEEP_BYTES = 1024;
 
-// Extract plain text from a message's content (string | ContentPart[]).
-// For arrays, concatenates text parts and drops image_url parts.
 const textOf = (content) => {
   if (typeof content === 'string') return content;
   if (Array.isArray(content))
@@ -49,9 +47,6 @@ const turnBoundary = (messages, n) => {
 const countTurns = (messages) =>
   messages.reduce((a, m) => a + (m.role === 'assistant' ? 1 : 0), 0);
 
-// A session-title candidate from a user message's content: the plain text
-// (string or text content parts) with whitespace collapsed, capped at 80
-// chars. '' when the message carries no text (e.g. an image-only send).
 const TITLE_MAX = 80;
 const makeTitle = (content) => {
   const t = textOf(content).replace(/\s+/g, ' ').trim();
@@ -59,17 +54,12 @@ const makeTitle = (content) => {
   return t.length > TITLE_MAX ? t.slice(0, TITLE_MAX - 1).trimEnd() + '…' : t;
 };
 
-// One-line summary of an assistant turn's tool calls: "name(args) · name2"
-// (each arguments string cut to its first line, capped at 60 chars) — the
-// `/undo-turn` response payload the client flashes.
 const turnSummary = (m) =>
   (m.tool_calls ?? []).map((tc) => {
     const name = tc.function?.name ?? 'tool';
     const arg = (tc.function?.arguments ?? '').split('\n')[0].trim();
     return arg ? `${name}(${arg.length > 60 ? arg.slice(0, 60) + '…' : arg})` : name;
   }).join(' · ');
-
-
 
 // Session. Owns the message list (system prompt in memory at [0] + the stored
 // transcript), token counter, the agentic loop, an event emitter (SSE source),
@@ -98,8 +88,6 @@ export class Session {
   seq: number;
   events: any[];
 
-  // `transcript` is the session's stored rows ({ id, data }[], rowid-ordered);
-  // the system prompt is always derived from cwd (never stored).
   constructor({ row, transcript = [] }) {
     this.id = row.id;
     this.cwd = row.cwd;
@@ -194,8 +182,6 @@ export class Session {
     this.persist();
   }
 
-  // Pop trailing assistant/tool messages (a run's un-answered tail), deleting
-  // their rows as they go. The system prompt is never popped.
   popTrailing() {
     const gone = [];
     while (this.messages.length > 1) {
@@ -207,8 +193,6 @@ export class Session {
     if (gone.length) db.deleteMessages(gone);
   }
 
-  // Truncate the transcript to messages[0..i) — memory + DB. `i` is clamped so
-  // the derived system prompt is always kept.
   truncateTo(i) {
     const gone = this.msgIds.splice(Math.max(i, 1) - 1);
     this.messages.length = Math.max(i, 1);
@@ -235,8 +219,6 @@ export class Session {
     }
   }
 
-  // Full transcript (incl. the derived system prompt) after a destructive edit
-  // (undo/clear/trim/retry/retry-turn): the client replaces its copy.
   emitHistory() {
     this.emit('history', { messages: this.messages });
   }
@@ -339,8 +321,8 @@ export class Session {
         if (!args) return false; // absent/empty = no params, fine
         try { JSON.parse(args); return false; } catch { return true; }
       });
-      if (empty || corrupt) continue; // retry on empty or corrupt choice
-      this.append(message); // memory + DB + `message` event + persist
+      if (empty || corrupt) continue;
+      this.append(message);
       return message.tool_calls ?? null;
     }
     throw new Error('LLM returned no usable completion');
@@ -362,8 +344,6 @@ export class Session {
           : typeof result === 'string' ? result
           : JSON.stringify(result, null, 2);
       } catch (err) {
-        // An unparseable arguments string or a tool error becomes content —
-        // the loop continues and the LLM gets a chance to react.
         content = `Error: ${err?.message ?? err}`;
       }
     }
@@ -385,8 +365,6 @@ export class Session {
 
   // --- Operations -----------------------------------------------------------
 
-  // Append a user message — the `message` event shows it in the live
-  // transcript immediately (before the loop's first LLM turn).
   appendUser(text) {
     this.append({ role: 'user', content: text });
   }

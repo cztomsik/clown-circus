@@ -22,7 +22,6 @@ const vscodeLink = (cwd, p) => {
   return `vscode://file/${encodeURI(abs)}`;
 };
 
-// A tool path: a vscode:// link when resolvable, plain text otherwise.
 const Path = ({ cwd, p, cls }) => {
   const href = vscodeLink(cwd, p);
   return href
@@ -30,7 +29,6 @@ const Path = ({ cwd, p, cls }) => {
     : <span class={cls}>{p ?? ''}</span>;
 };
 
-// read_file — the path, plus a "raw" flag when the line-number gutter is off.
 const ReadFile = ({ a, cwd }) => (
   <div class={HEAD}>
     <span class="text-dim">read </span><Path cwd={cwd} p={a.path} cls={`text-ink ${LINK}`} />
@@ -38,7 +36,6 @@ const ReadFile = ({ a, cwd }) => (
   </div>
 );
 
-// write_file — path + line count, then the full content (the real payload).
 const WriteFile = ({ a, cwd }) => {
   const c = a.content ?? '';
   const lines = c.length ? c.split('\n').length : 0;
@@ -72,7 +69,6 @@ const EditFile = ({ a, cwd }) => {
   );
 };
 
-// run_command — a $-prefixed prompt line, with the cwd noted when set.
 const RunCommand = ({ a, cwd }) => (
   <div class="space-y-1">
     <pre class={PRE}><span class="text-accent">$ </span><span class="text-ink">{a.command ?? ''}</span></pre>
@@ -80,8 +76,6 @@ const RunCommand = ({ a, cwd }) => (
   </div>
 );
 
-// write_todos — a count header, then the parsed list (strike = done, accent =
-// in progress) via parseTodos, mirroring the Todos panel styling.
 const WriteTodos = ({ a }) => {
   const items = parseTodos(a.content ?? '');
   const tasks = items.filter((t) => t.done !== undefined);
@@ -103,7 +97,6 @@ const WriteTodos = ({ a }) => {
   );
 };
 
-// Fallback for unknown tools / unparseable args — the original pretty-JSON view.
 const Generic = ({ raw }) => <pre class={PRE}>{raw ?? ''}</pre>;
 
 const RENDERERS = {

@@ -5,11 +5,6 @@ import { config } from './config.ts';
 
 const SCHEMA_VERSION = 5;
 
-// Open (creating parents if needed) the SQLite file, run idempotent DDL and
-// versioned migrations, and return a small query-helper object. Each session
-// is one `sessions` row; its transcript is one `messages` row per message
-// (JSON in `data`, rowid-ordered). The system prompt is derived at load time
-// and never stored.
 const openDb = (dbFile) => {
   mkdirSync(dirname(dbFile), { recursive: true });
   const db = new DatabaseSync(dbFile);
@@ -93,7 +88,6 @@ const openDb = (dbFile) => {
   const insertMessage = (sessionId, data) =>
     Number(db.prepare('INSERT INTO messages (session_id, data) VALUES (?, ?)').run(sessionId, data).lastInsertRowid);
 
-  // One pass over the whole table, rowid-ordered (transcript order within a session).
   const allMessages = () => db.prepare('SELECT session_id, id, data FROM messages ORDER BY id').all();
 
   const deleteMessages = (ids) => {
@@ -111,5 +105,4 @@ const openDb = (dbFile) => {
   return { close: () => db.close(), upsert, all, allMessages, insertMessage, deleteMessages, updateMessage, deleteRow };
 };
 
-// One connection for the whole process — opened (and migrated) at import time.
 export const db = openDb(config.dbFile);

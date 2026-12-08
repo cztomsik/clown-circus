@@ -13,7 +13,6 @@ import { Main } from './Main';
 // md breakpoint: >= it the sidebar is in-flow; below it, an overlay drawer
 // (auto-collapsed by default on mobile).
 const isWide = () => window.matchMedia('(min-width: 768px)').matches;
-// localStorage key for a session's composer draft.
 const inputKey = (id) => `clown-circus-input-${id}`;
 // Deep link: #/session/<id>. The hash is the routing source — select() writes
 // it, closing clears it, and load / browser back-forward re-derive the open
@@ -101,8 +100,6 @@ const App = () => {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Reflect the selected session in the tab title; fall back to the app name
-  // when none is open.
   useEffect(() => {
     document.title = view?.cwd ? `${view.title ?? baseName(view.cwd)} · Clown-Circus` : 'Clown-Circus';
   }, [view?.cwd, view?.title]);

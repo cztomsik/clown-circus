@@ -3,7 +3,6 @@ import { join, resolve } from 'node:path';
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { log, logWarn } from './util.ts';
 
-// Parse `--flag value` and `--flag=value` pairs out of process.argv.
 const parseFlags = (argv) => {
   const flags: Record<string, any> = {};
   for (let i = 2; i < argv.length; i++) {
@@ -24,12 +23,10 @@ const parseFlags = (argv) => {
 const num = (v, dflt) => (v === undefined || v === '' || v === true ? dflt : Number(v));
 const str = (v, dflt) => (v === undefined || v === true ? dflt : String(v));
 
-// Resolve config from CLI flags with env fallbacks, then defaults.
 const loadConfig = (argv = process.argv) => {
   const f = parseFlags(argv);
   const env = process.env;
 
-  // The home dir holds the db and the built-in skills; created if missing.
   const home = resolve(str(f.home, env.CLOWN_HOME ?? `${homedir()}/.clown`));
   const homeExplicit = f.home !== undefined || env.CLOWN_HOME !== undefined;
   mkdirSync(home, { recursive: true });
@@ -56,10 +53,8 @@ const loadConfig = (argv = process.argv) => {
     apiKey: env.CLOWN_API_KEY ?? null,
     timeoutMs: num(f.timeout, env.CLOWN_TIMEOUT_MS ?? 900000),
   };
-  // Print what was actually loaded (flag > env > default) — apiKey masked.
   log(`config: ${JSON.stringify({ ...cfg, apiKey: cfg.apiKey ? '***' : null })}`);
   return cfg;
 };
 
-// One config for the whole process — resolved from CLI flags/env/defaults at import time.
 export const config = loadConfig();

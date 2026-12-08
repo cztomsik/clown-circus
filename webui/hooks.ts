@@ -34,8 +34,6 @@ export const useLocalStorage = (key, initial) => {
   return [v, setV];
 };
 
-// A transient toast: `flashMsg(text)` shows it for 6s, `flash` is the text (or
-// null). Re-flashing resets the timer; unmount clears it.
 export const useFlash = () => {
   const [flash, setFlash] = useState(null);
   const timer = useRef(null);

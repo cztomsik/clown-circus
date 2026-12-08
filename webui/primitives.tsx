@@ -3,8 +3,7 @@ import { useState, useEffect } from 'preact/hooks';
 
 // ── mini UI kit ──────────────────────────────────────────────────────────
 // The app's small shared building blocks: one component per idiom, headless
-// of data (no API calls, no session state). A class token lives here when
-// only its component uses it; in ui.ts when shared by several components.
+// of data (no API calls, no session state).
 
 // ── buttons ────────────────────────────────────────────────────────────
 const ICON_BTN = 'w-[30px] h-[30px] rounded-lg grid place-items-center text-dim transition-colors hover:bg-material2 hover:text-ink border border-transparent flex-none cursor-pointer';
@@ -45,7 +44,6 @@ export const Guide = ({ cls = '', children }) => (
   <div class={`mb-1.5 ml-[7px] py-1 pl-3.5 border-l border-line/70 ${cls}`}>{children}</div>
 );
 
-// A bottom-bar key hint (the composer's ↵ / ⇧↵ affordances).
 export const Kbd = ({ children }) => (
   <kbd class="text-[11px] leading-none px-1 py-[1px] rounded border border-line bg-line/40 text-dim">{children}</kbd>
 );

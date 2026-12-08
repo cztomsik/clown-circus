@@ -15,8 +15,6 @@ export class SessionManager {
   }
 
   _load() {
-    // One pass over the messages table, grouped per session (rowid order =
-    // transcript order).
     const bySession = new Map();
     for (const r of db.allMessages()) {
       if (!bySession.has(r.session_id)) bySession.set(r.session_id, []);
@@ -86,9 +84,6 @@ export class SessionManager {
     return s;
   }
 
-  // `includeArchived` (default false): when true, archived sessions are included
-  // in the result; when false, only non-archived sessions are returned. Mirrors
-  // the `?archived` flag on `GET /sessions`.
   list({ includeArchived = false } = {}) {
     return [...this.sessions.values()]
       .filter((s) => includeArchived || !s.archived)

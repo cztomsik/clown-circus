@@ -12,7 +12,7 @@ const EFFORTS = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh
 // get pre-filled from the open session's last-used values. A model pick
 // applies and closes; the effort toggle applies in place so both can be set
 // in one open.
-const ModelSelect = ({ models, model, effort, onPickModel, onPickEffort, visionModels = new Set() }) => {
+export const ModelSelect = ({ models, model, effort, onPickModel, onPickEffort, visionModels = new Set() }) => {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -53,5 +53,3 @@ const ModelSelect = ({ models, model, effort, onPickModel, onPickEffort, visionM
     </>
   );
 };
-
-export { ModelSelect };

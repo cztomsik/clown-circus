@@ -1,5 +1,3 @@
-// HTTP error type + mapping of thrown errors to the §7.7 table.
-
 export class HttpError extends Error {
   status: number;
   code: string;

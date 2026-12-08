@@ -3,7 +3,6 @@ import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { scanSkills } from './skills.ts';
 
-// The session's AGENTS.md (from cwd), if present.
 const readContext = (cwd) => {
   try {
     return readFileSync(join(cwd, 'AGENTS.md'), 'utf8');
@@ -29,15 +28,11 @@ const shortPath = (cwd, p) => {
   return p;
 };
 
-// Skill list: one bullet per skill — **name**, description, then its SKILL.md
-// path (shortened — the prefix also signals the origin root). init is always
-// seeded, so this is always non-empty.
 const skillsList = (cwd) =>
   scanSkills(cwd)
     .map((s) => `- **${s.name}** — ${s.description}\n  \`${shortPath(cwd, s.location)}\``)
     .join('\n');
 
-// Compose the system prompt per-session from its cwd.
 export const buildSystemPrompt = (cwd) => {
   const context = readContext(cwd) ?? '';
   const skills = skillsList(cwd);

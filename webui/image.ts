@@ -1,5 +1,5 @@
 // Client-side image helpers for the composer. All DOM-dependent (FileReader,
-// canvas), so this module is kept separate from the no-DOM util.js.
+// canvas), so this module is kept separate from the no-DOM util.ts.
 
 // Formats the LLM backend is guaranteed to decode. Anything else (iOS HEIC/
 // HEIF camera captures, AVIF, TIFF, …) is re-encoded to one of these before
@@ -22,7 +22,6 @@ export const isImageFile = (file: File) => {
   return t.startsWith('image/') || t === '';
 };
 
-// Read a File / Blob as a base64 data-URL.
 export const fileToDataURL = (file: File) =>
   new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -42,7 +41,7 @@ export const prepareImageDataURL = async (dataUrl: string) => {
   const mp = (img.naturalWidth * img.naturalHeight) / 1_000_000;
   const needsResize = mp > MAX_MEGAPIXELS;
   const needsReencode = !SEND_MIMES.includes(mime);
-  if (!needsResize && !needsReencode) return dataUrl; // already fine
+  if (!needsResize && !needsReencode) return dataUrl;
 
   const scale = needsResize ? Math.sqrt(MAX_MEGAPIXELS / mp) : 1;
   const w = Math.max(1, Math.round(img.naturalWidth * scale));
@@ -54,7 +53,6 @@ export const prepareImageDataURL = async (dataUrl: string) => {
   return canvas.toDataURL('image/png');
 };
 
-// Internal: create an <img> and wait for it to decode.
 const loadImage = (src: string): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
     const img = new Image();

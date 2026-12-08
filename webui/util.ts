@@ -1,25 +1,19 @@
 // Pure, dependency-free helpers shared by the web UI (named exports).
-// No DOM, no state, no Preact — kept out of app.js so that file holds only
+// No DOM, no state, no Preact — kept out of app.tsx so that file holds only
 // the components, hooks, and wiring.
 
 export const baseName = (cwd: string) => cwd.split('/').filter(Boolean).at(-1) || cwd;
 
-// Plain text of a message's content (string | ContentPart[]): the text parts
-// joined, image parts dropped. '' when the content carries no text.
 export const contentText = (c) =>
   typeof c === 'string' ? c
   : Array.isArray(c) ? c.filter((p) => p.type === 'text').map((p) => p.text ?? '').join('\n')
   : '';
 
-// First line of a string, truncated to n chars with an ellipsis.
 export const firstLine = (s, n = 80) => {
   const l = (s ?? '').split('\n')[0];
   return l.length > n ? l.slice(0, n) + '…' : l;
 };
 
-// The composer's slash commands (what `/` completes) + a one-line hint each.
-// The palette rows above the field show the hints while a command is being
-// chosen; a completed name shows its hint in the action bar instead.
 export const SLASH_COMMANDS = [
   { name: 'retry', hint: 're-run the loop from the last user message' },
   { name: 'retry-turn', hint: 're-run from before the last assistant reply' },
