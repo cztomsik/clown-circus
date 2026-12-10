@@ -180,13 +180,11 @@ const App = () => {
     if (!action) return;
     try {
       const r = await action(current, name === 'trim' ? arg : undefined);
-      if (name === 'undo' || name === 'undo-turn') {
-        // The `remove` SSE event strips the transcript — only side effects
-        // land here. Undo restores the popped user message into the composer
-        // so it can be edited and re-sent; undo-turn flashes the stripped
-        // turn instead (it is tool output, not user text).
-        if (name === 'undo' && r?.undone) setInput(r.undone);
-        if (name === 'undo-turn' && r?.undone) flashMsg(`undone turn: ${r.undone}`);
+      if (name === 'undo') {
+        // The `remove` SSE event strips the transcript — only the side
+        // effect lands here: the popped user message is restored into the
+        // composer so it can be edited and re-sent.
+        if (r?.undone) setInput(r.undone);
       } else if (name === 'clear' || name === 'trim') {
         // full-replace (`history`) edits: re-fetch the detail and re-render.
         const d = await api.sessions.get(current);
@@ -200,8 +198,8 @@ const App = () => {
         // continues immediately (the source stays open in the sidebar).
         await select(r.id);
       } else {
-        // agent actions (retry/retry-turn/init/compact): fire-and-forget;
-        // SSE streams it.
+        // everything else (undo-turn, retry, retry-turn, init, compact):
+        // SSE events update the view; refresh the list.
         refresh();
       }
     } catch (err) { flashMsg(err.message); }

@@ -126,7 +126,8 @@ export const buildApp = ({ manager }) => {
 
   app.post('/sessions/:id/undo-turn', (req, res) => {
     const s = manager.require(req.params.id);
-    res.json({ undone: s.undoTurn() });
+    s.undoTurn();
+    res.json(done(s));
   });
 
   app.post('/sessions/:id/retry', (req, res) => {

@@ -420,8 +420,7 @@ primary interface — the UI is just one client of it.
   `/stop`, `/retry`, `/retry-turn`, `/init`, `/compact`, `/clear`,
   `/trim [turns]`, `/undo`, `/undo-turn`, `/fork` →
   the matching `POST /sessions/:id/…` (`/undo` restores the popped message into
-  the composer; `/undo-turn` flashes the one-line summary of the stripped
-  turn; `/fork` opens the new fork; `/trim` takes an optional
+  the composer; `/fork` opens the new fork; `/trim` takes an optional
   `<turns>` arg (how many trailing turns — assistant LLM calls, each with its
   tool results — to leave untouched) that the ⋮
   menu's entries can't carry, so it lives in the composer: with no arg it keeps
@@ -465,7 +464,7 @@ primary interface — the UI is just one client of it.
     strips the most recent assistant `tool_calls` message and the tool
     results answering it, **without** re-running — unlike `/undo` it does not
     pop a user message; the rest of the transcript, e.g. a later final
-    reply, is kept, and the response's `undone` summary is flashed),
+    reply, is kept),
     `/clear`, `/trim [turns]`,
     and `/fork` (`POST …/fork` forks the session — same `cwd` +
     history, copied verbatim unless the running source ends with pending

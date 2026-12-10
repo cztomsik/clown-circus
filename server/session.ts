@@ -54,13 +54,6 @@ const makeTitle = (content) => {
   return t.length > TITLE_MAX ? t.slice(0, TITLE_MAX - 1).trimEnd() + '…' : t;
 };
 
-const turnSummary = (m) =>
-  (m.tool_calls ?? []).map((tc) => {
-    const name = tc.function?.name ?? 'tool';
-    const arg = (tc.function?.arguments ?? '').split('\n')[0].trim();
-    return arg ? `${name}(${arg.length > 60 ? arg.slice(0, 60) + '…' : arg})` : name;
-  }).join(' · ');
-
 // Session. Owns the persisted state (`row`, in `sessions` row shape — the
 // in-memory object the DB row mirrors), the message list (system prompt in
 // memory at [0] + the stored transcript), the agentic loop, an event emitter
@@ -438,20 +431,18 @@ export class Session {
   // before the next model call) and, at most, the final text turn — so a
   // middle range is removed and the rest of the transcript stays. Repeated
   // calls walk backwards one turn at a time. Same implicit-stop and settle
-  // rules as undo(); returns the stripped turn's summary for the response.
+  // rules as undo().
   undoTurn() {
     if (this.running) this.stop();
     const i = lastIndexOf(this.messages, (m) => m.role === 'assistant' && m.tool_calls?.length);
     if (i === -1) throw new HttpError(400, 'bad_request', 'no tool-calling turn to undo');
     let j = i + 1;
     while (j < this.messages.length && this.messages[j].role === 'tool') j++;
-    const undone = turnSummary(this.messages[i]);
     const ids = this.removeRange(i, j);
     this.row.last_error = null;
     if (!this.running) this.setStatus('idle');
     this.emitRemove(ids);
     this.persist();
-    return undone;
   }
 
   clear() {
