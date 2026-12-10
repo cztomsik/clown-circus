@@ -114,33 +114,42 @@ export const buildApp = ({ manager }) => {
   });
 
   // --- 7.4 Controls ---------------------------------------------------------
-  const session = (fn) => (req, res) => fn(manager.require(req.params.id), res);
   const started = (s) => ({ id: s.row.id, status: 'running' });
   const done = (s) => ({ id: s.row.id, status: s.row.status });
 
-  app.post('/sessions/:id/stop', session((s, res) => {
+  app.post('/sessions/:id/stop', (req, res) => {
+    const s = manager.require(req.params.id);
     s.stop();
     res.json({ status: s.row.status });
-  }));
+  });
 
-  app.post('/sessions/:id/undo', session((s, res) => res.json({ undone: s.undo() })));
+  app.post('/sessions/:id/undo', (req, res) => {
+    const s = manager.require(req.params.id);
+    res.json({ undone: s.undo() });
+  });
 
-  app.post('/sessions/:id/undo-turn', session((s, res) => res.json({ undone: s.undoTurn() })));
+  app.post('/sessions/:id/undo-turn', (req, res) => {
+    const s = manager.require(req.params.id);
+    res.json({ undone: s.undoTurn() });
+  });
 
-  app.post('/sessions/:id/retry', session((s, res) => {
+  app.post('/sessions/:id/retry', (req, res) => {
+    const s = manager.require(req.params.id);
     s.retry();
     res.status(202).json(started(s));
-  }));
+  });
 
-  app.post('/sessions/:id/retry-turn', session((s, res) => {
+  app.post('/sessions/:id/retry-turn', (req, res) => {
+    const s = manager.require(req.params.id);
     s.retryTurn();
     res.status(202).json(started(s));
-  }));
+  });
 
-  app.post('/sessions/:id/clear', session((s, res) => {
+  app.post('/sessions/:id/clear', (req, res) => {
+    const s = manager.require(req.params.id);
     s.clear();
     res.json(done(s));
-  }));
+  });
 
   app.post('/sessions/:id/trim', (req, res) => {
     const s = manager.require(req.params.id);
@@ -150,27 +159,31 @@ export const buildApp = ({ manager }) => {
     res.json(s.trim(keep));
   });
 
-  app.post('/sessions/:id/compact', session((s, res) => {
+  app.post('/sessions/:id/compact', (req, res) => {
+    const s = manager.require(req.params.id);
     s.compact(); // throws 409 if busy; async work runs in background
     res.status(202).json(started(s));
-  }));
+  });
 
-  app.post('/sessions/:id/init', session((s, res) => {
+  app.post('/sessions/:id/init', (req, res) => {
+    const s = manager.require(req.params.id);
     s.init();
     res.status(202).json(started(s));
-  }));
+  });
 
   // Archive / unarchive: a metadata-only flag (allowed while running).
   // Archived sessions persist but are hidden from the default GET /sessions.
-  app.post('/sessions/:id/archive', session((s, res) => {
+  app.post('/sessions/:id/archive', (req, res) => {
+    const s = manager.require(req.params.id);
     s.setArchived(true);
     res.json({ id: s.row.id, archived: true });
-  }));
+  });
 
-  app.post('/sessions/:id/unarchive', session((s, res) => {
+  app.post('/sessions/:id/unarchive', (req, res) => {
+    const s = manager.require(req.params.id);
     s.setArchived(false);
     res.json({ id: s.row.id, archived: false });
-  }));
+  });
 
   // Fork the session: a new session with the same cwd/model and a deep copy of
   // the transcript (rolled back to the last user turn). Allowed while the
