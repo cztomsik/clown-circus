@@ -63,7 +63,14 @@ const createLlm = () => {
     signal?.addEventListener('abort', onStop);
     const timer = setTimeout(() => ctrl.abort('timeout'), timeoutMs);
 
-    const body: Record<string, any> = { model, messages, max_completion_tokens: maxCompletionTokens };
+    // Stored messages carry `id` (their rowid — the key the `remove` SSE
+    // event filters on); it is not part of the OpenAI message shape, so strip
+    // it at this boundary.
+    const body: Record<string, any> = {
+      model,
+      messages: messages.map(({ id, ...m }) => m),
+      max_completion_tokens: maxCompletionTokens,
+    };
     if (tools?.length) body.tools = tools;
     // Omitted when unset: backends without the field must not see it.
     if (reasoningEffort) body.reasoning_effort = reasoningEffort;

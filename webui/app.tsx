@@ -180,13 +180,15 @@ const App = () => {
     if (!action) return;
     try {
       const r = await action(current, name === 'trim' ? arg : undefined);
-      if (name === 'undo' || name === 'undo-turn' || name === 'clear' || name === 'trim') {
-        // synchronous history edits: re-fetch the detail and re-render. Undo
-        // restores the popped user message into the composer so it can be
-        // edited and re-sent; undo-turn flashes the stripped turn instead
-        // (it is tool output, not user text).
+      if (name === 'undo' || name === 'undo-turn') {
+        // The `remove` SSE event strips the transcript — only side effects
+        // land here. Undo restores the popped user message into the composer
+        // so it can be edited and re-sent; undo-turn flashes the stripped
+        // turn instead (it is tool output, not user text).
         if (name === 'undo' && r?.undone) setInput(r.undone);
         if (name === 'undo-turn' && r?.undone) flashMsg(`undone turn: ${r.undone}`);
+      } else if (name === 'clear' || name === 'trim') {
+        // full-replace (`history`) edits: re-fetch the detail and re-render.
         const d = await api.sessions.get(current);
         patch({ status: d.status, last_error: d.last_error, messages: d.messages, tokens: d.total_tokens, title: d.title });
       } else if (name === 'archive' || name === 'unarchive') {

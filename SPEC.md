@@ -407,8 +407,9 @@ Event types (SSE `event:` field):
 
 | Event      | Data (JSON)                              | Emitted when |
 |------------|------------------------------------------|--------------|
-| `message`  | `{ "message": <Message> }`               | Every appended message (user, assistant turn, tool result) |
-| `history`  | `{ "messages": <Message[]> }`            | Full transcript (incl. system) after a destructive edit (undo/undo-turn/clear/trim/retry/retry-turn); also sent as a synthetic resume event when the replay ring can't cover the gap (below) |
+| `message`  | `{ "message": <Message & { id: n }> }`   | Every appended message (user, assistant turn, tool result); `id` is the message's rowid in the `messages` table (the derived system prompt is row-less and never appears here) |
+| `remove`   | `{ "ids": [n, ...] }`                    | Stored messages deleted by a contiguous edit (undo/undo-turn/retry/retry-turn, and a mid-batch stop's settle); `ids` are the removed messages' rowids — the client filters them out of its transcript |
+| `history`  | `{ "messages": <(Message & { id: n })[]> }` | Full transcript (incl. system, with ids) after a destructive edit that is not a pure deletion (clear/trim); also sent as a synthetic resume event when the replay ring can't cover the gap (below) |
 | `status`   | `{ "status": "running"\|"idle"\|"error"\|"stopped", "last_error": string\|null }` | On state transitions. `last_error` is included so clients update their error banner on the transition itself (a run start clears it; a failed run sets it) |
 | `error`    | `{ "message": "..." }`                   | On a loop error |
 | `done`     | `{ "total_tokens": n }`                  | When a run completes |
@@ -418,8 +419,9 @@ Event types (SSE `event:` field):
   sequence number) to replay missed events after a reconnect. Each event carries
   an incremental `id:` (the seq) for `Last-Event-ID` resume.
 - **Gap recovery**: the replay ring is bounded. If the client's `since` is
-  older than the ring's oldest event, a partial replay of granular `message`
-  events would desync the transcript — instead the server sends a single
+  older than the ring's oldest event, a partial replay of granular
+  `message`/`remove` events would desync the transcript — instead the server
+  sends a single
   synthetic `history` event (id = current seq) with the full transcript and no
   ring replay follows; the client replaces its state.
 - A **fresh** connection (no `?since` and no `Last-Event-ID`) does **not**

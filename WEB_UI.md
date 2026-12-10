@@ -82,8 +82,8 @@ primary interface — the UI is just one client of it.
 - **`webui/api.ts`** — all client → server traffic, kept apart from the
   components (no DOM, no Preact, no JSX): the JSON `api()`/`post()` REST helpers
   and `openSessionEvents(id, handlers)`, which opens the per-session SSE
-  `EventSource`, fans its events out to a `{message, history, status, done,
-  error}` handler map (each `data` JSON-parsed), swallows connection failures,
+  `EventSource`, fans its events out to a `{message, remove, history, status,
+  done, error}` handler map (each `data` JSON-parsed), swallows connection failures,
   and returns a `close()` used as the effect cleanup.
 - **`webui/Header.tsx`** — the **unified top bar**: sidebar toggle, brand, the
   session status badge + live summary (or the live config summary when no
@@ -358,7 +358,8 @@ primary interface — the UI is just one client of it.
   transcript (top-right of the main pane; see `webui/Todos.tsx`).
 - **Live updates** — browser `EventSource` on `GET /sessions/:id/events`:
   - `message` → append to the transcript (todos derived from it)
-  - `history` → replace the transcript (undo/undo-turn/clear/trim/retry/retry-turn, and the server's gap recovery after a long disconnect)
+  - `remove` → filter out the deleted messages by rowid (undo/undo-turn/retry/retry-turn, and a mid-batch stop's settle)
+  - `history` → replace the transcript (clear/trim, and the server's gap recovery after a long disconnect)
   - `status` → update badge, swap send↔stop, refresh the sidebar, show/clear the error banner (`last_error` rides along — a run start clears it, a failed run sets it)
   - `error` → transient error banner
   - `done` → update token count

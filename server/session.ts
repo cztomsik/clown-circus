@@ -63,9 +63,10 @@ const turnSummary = (m) =>
 
 // Session. Owns the message list (system prompt in memory at [0] + the stored
 // transcript), token counter, the agentic loop, an event emitter (SSE source),
-// and persistence. Each stored message is one `messages` table row (rowid in
-// `msgIds`, parallel to `messages[1..]`). The run is an in-process async loop
-// guarded by the `running` single-flight flag.
+// and persistence. Each stored message is one `messages` table row and carries
+// its rowid as `id` (embedded on load; the rowid column is authoritative).
+// The run is an in-process async loop guarded by the `running` single-flight
+// flag.
 export class Session {
   id: string;
   cwd: string;
@@ -78,7 +79,6 @@ export class Session {
   archived: boolean;
   title: string | null;
   messages: any[];
-  msgIds: number[];
   totalTokens: number;
   running: boolean;
   compacting: boolean;
@@ -100,10 +100,15 @@ export class Session {
     this.archived = !!row.archived;
     this.title = row.title ?? null;
     this.totalTokens = row.total_tokens ?? 0;
-    this.msgIds = transcript.map((r) => r.id);
     this.messages = [
       { role: 'system', content: buildSystemPrompt(this.cwd) },
-      ...transcript.map((r) => JSON.parse(r.data)),
+      ...transcript.map((r) => {
+        // The rowid column is authoritative: re-embed it on load (legacy rows
+        // predate the field, and a fork copy may carry the source's id).
+        const m = JSON.parse(r.data);
+        m.id = r.id;
+        return m;
+      }),
     ];
 
     this.running = false;
@@ -176,8 +181,9 @@ export class Session {
   // appended — it is derived and lives only in memory.
   append(msg) {
     if (this.destroyed) return; // a deleted session's wind-down loop must not (re)insert rows
+    const id = db.insertMessage(this.id, JSON.stringify(msg));
+    msg.id = id; // the rowid is the message's identity (`remove` filters on it)
     this.messages.push(msg);
-    this.msgIds.push(db.insertMessage(this.id, JSON.stringify(msg)));
     this.emit('message', { message: msg });
     this.persist();
   }
@@ -188,39 +194,48 @@ export class Session {
       const m = this.messages.at(-1);
       if (m.role !== 'assistant' && m.role !== 'tool') break;
       this.messages.pop();
-      gone.push(this.msgIds.pop());
+      gone.push(m.id);
     }
     if (gone.length) db.deleteMessages(gone);
+    return gone;
   }
 
   truncateTo(i) {
-    const gone = this.msgIds.splice(Math.max(i, 1) - 1);
-    this.messages.length = Math.max(i, 1);
+    const gone = this.messages.splice(Math.max(i, 1)).map((m) => m.id);
     if (gone.length) db.deleteMessages(gone);
+    return gone;
   }
 
-  // Remove messages[start..end) — memory + DB rows (the row ids are offset by
-  // 1: the derived system prompt sits at index 0 and has no row). `start` is
-  // clamped so the derived system prompt is never removed.
+  // Remove messages[start..end) — memory + DB rows. `start` is clamped so the
+  // derived system prompt (index 0, no row) is never removed.
   removeRange(start, end) {
     start = Math.max(start, 1);
-    this.messages.splice(start, end - start);
-    const gone = this.msgIds.splice(start - 1, end - start);
+    const gone = this.messages.splice(start, end - start).map((m) => m.id);
     if (gone.length) db.deleteMessages(gone);
+    return gone;
   }
 
   // Append a deep copy of `msgs` (memory + DB rows, no events) — the fork's
-  // transcript must be fully independent of the source's message objects.
+  // transcript must be fully independent of the source's message objects,
+  // ids included (each copy is a new row; its id is assigned on insert).
   importTranscript(msgs) {
     for (const m of msgs) {
-      const json = JSON.stringify(m); // round-trip = deep copy
-      this.messages.push(JSON.parse(json));
-      this.msgIds.push(db.insertMessage(this.id, json));
+      const copy = JSON.parse(JSON.stringify(m)); // round-trip = deep copy
+      delete copy.id;
+      copy.id = db.insertMessage(this.id, JSON.stringify(copy));
+      this.messages.push(copy);
     }
   }
 
   emitHistory() {
     this.emit('history', { messages: this.messages });
+  }
+
+  // Tell the client which stored messages were deleted (by rowid) — a
+  // contiguous edit is one event; a no-op edit (nothing removed) emits
+  // nothing, the client is already in sync.
+  emitRemove(ids) {
+    if (ids.length) this.emit('remove', { ids });
   }
 
   // --- Events (SSE source) --------------------------------------------------
@@ -399,8 +414,7 @@ export class Session {
 
   retry() {
     this.assertIdle();
-    this.popTrailing();
-    this.emitHistory();
+    this.emitRemove(this.popTrailing());
     this.persist();
     void runLoop(this);
   }
@@ -417,8 +431,7 @@ export class Session {
     this.assertIdle();
     const i = lastIndexOf(this.messages, (m) => m.role === 'assistant');
     if (i === -1) throw new HttpError(400, 'bad_request', 'no assistant message to retry');
-    this.truncateTo(i);
-    this.emitHistory();
+    this.emitRemove(this.truncateTo(i));
     this.persist();
     void runLoop(this);
   }
@@ -434,11 +447,10 @@ export class Session {
     let i = this.messages.length - 1;
     while (i >= 0 && this.messages[i].role === 'tool') i--;
     const a = this.messages[i];
-    if (!a || a.role !== 'assistant' || !a.tool_calls?.length) return false;
+    if (!a || a.role !== 'assistant' || !a.tool_calls?.length) return [];
     const answered = new Set(this.messages.slice(i + 1).map((m) => m.tool_call_id));
     const partial = a.tool_calls.some((tc) => !answered.has(tc.id));
-    if (partial) this.truncateTo(i);
-    return partial;
+    return partial ? this.truncateTo(i) : [];
   }
 
   init() {
@@ -447,11 +459,13 @@ export class Session {
 
   undo() {
     if (this.running) this.stop();
-    this.popTrailing();
+    const ids = this.popTrailing();
     let undone = '';
     if (this.messages.length > 1 && this.messages.at(-1).role === 'user') {
-      undone = textOf(this.messages.pop().content);
-      db.deleteMessages([this.msgIds.pop()]);
+      const m = this.messages.pop();
+      undone = textOf(m.content);
+      db.deleteMessages([m.id]);
+      ids.push(m.id);
     }
     // The popped tail is the completion last_error describes: clear it, and
     // settle a transient status (error/stopped) back to the idle baseline.
@@ -460,7 +474,7 @@ export class Session {
     // can still re-set last_error.
     this.lastError = null;
     if (!this.running) this.setStatus('idle');
-    this.emitHistory();
+    this.emitRemove(ids);
     this.persist();
     return undone;
   }
@@ -480,10 +494,10 @@ export class Session {
     let j = i + 1;
     while (j < this.messages.length && this.messages[j].role === 'tool') j++;
     const undone = turnSummary(this.messages[i]);
-    this.removeRange(i, j);
+    const ids = this.removeRange(i, j);
     this.lastError = null;
     if (!this.running) this.setStatus('idle');
-    this.emitHistory();
+    this.emitRemove(ids);
     this.persist();
     return undone;
   }
@@ -498,10 +512,9 @@ export class Session {
     // completion (same settle rule as undo(); doCompact's internal clear()
     // hits this with status already idle, so it's a no-op there).
     this.title = null;
+    const gone = this.messages.slice(1).map((m) => m.id);
     this.messages.length = 1;
     this.messages[0] = { role: 'system', content: buildSystemPrompt(this.cwd) };
-    const gone = this.msgIds;
-    this.msgIds = [];
     if (gone.length) db.deleteMessages(gone);
     this.lastError = null;
     if (!this.running) this.setStatus('idle');
@@ -550,7 +563,7 @@ export class Session {
         changed.push(i);
       }
     }
-    for (const i of changed) db.updateMessage(this.msgIds[i - 1], JSON.stringify(this.messages[i]));
+    for (const i of changed) db.updateMessage(this.messages[i].id, JSON.stringify(this.messages[i]));
     this.emitHistory();
     this.persist();
     return { keep: k, trimmed: n, truncatedResults, reasoningRemoved };

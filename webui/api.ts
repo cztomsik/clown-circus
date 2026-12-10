@@ -51,7 +51,7 @@ export const api = {
     fork: (id: string) => post(`/sessions/${id}/fork`),
 
     // Open the SSE stream for one session. `handlers` maps an event name
-    // (message / history / status / done / error) to a callback that receives
+    // (message / remove / history / status / done / error) to a callback that receives
     // the event's JSON-parsed `data`. EventSource auto-reconnects and re-sends
     // Last-Event-ID, so the server's replay ring (SPEC §7.5) covers brief
     // disconnects. A connection failure (a native `error` event with no data)

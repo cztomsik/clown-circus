@@ -123,6 +123,10 @@ export const useSessionView = (current, { refresh, onFlash }) => {
     return api.sessions.events(current, {
       message: (d) => setView((v) => (v ? { ...v, messages: [...v.messages, d.message] } : v)),
       history: (h) => patch({ messages: h.messages }),
+      remove: ({ ids }) => {
+        const drop = new Set(ids);
+        setView((v) => (v ? { ...v, messages: v.messages.filter((m) => !drop.has(m.id)) } : v));
+      },
       status: (s) => { patch({ status: s.status, last_error: s.last_error }); refresh(); },
       done: (d) => patch({ tokens: d.total_tokens }),
       error: (err) => { patch({ status: 'error' }); onFlash(err.message); refresh(); },
