@@ -2,7 +2,7 @@
 
 ## Available System Tools
 
-- **node** — v24.14.1 (`/Users/cztomsik/.nvm/versions/node/v24.14.1/bin/node`). Use `node -e 'console.log(2+2)'` for quick computations/evaluations.
+- **node** — v26.14.0 (`/Users/cztomsik/.nvm/versions/node/v26.14.0/bin/node`). Use `node -e 'console.log(2+2)'` for quick computations/evaluations.
 - **python3** — `/usr/bin/python3` (3.9.6). Use `python3 -c 'print(2+2)'`.
 - **uv** — `/Users/cztomsik/.local/bin/uv` (Python package manager).
 - **rg** (ripgrep) — `/opt/homebrew/bin/rg` (v15.2.0). For quick code navigation, e.g. `rg -no '(export\s+)?(const|let|class|function)\s+\w+' server webui` to find declarations (narrow to one directory or swap the pattern as needed).
@@ -13,7 +13,7 @@
 
 **Clown-Circus** is a **headless, multi-session** agent server, exposed as an **Express** HTTP app with a **web UI** as its sole public interface. It runs any number of independent agent **sessions** — each with its own working directory, conversation state, and running agent loop — all driven through the web UI (served at `/`), a pure client of the server's internal **REST + Server-Sent Events (SSE)** API. All sessions and their conversations (one `messages` table row per message) persist in a local **SQLite** file, so state survives restarts.
 
-- **Tech stack**: Node.js 24.x. The **server** is TypeScript (`.ts`, ESM, `"type": "module"`) that Node runs directly via its built-in type stripping (no build step); the **web UI** is Preact **JSX (`.tsx`)** modules that esbuild bundles at startup (the only build step). `tsc` is a **dev-only, check-only** dependency (`tsc --noEmit`, see below) — it is never run or emitted.
+- **Tech stack**: Node.js 26.x. The **server** is TypeScript (`.ts`, ESM, `"type": "module"`) that Node runs directly via its built-in type stripping (no build step); the **web UI** is Preact **JSX (`.tsx`)** modules that esbuild bundles at startup (the only build step). `tsc` is a **dev-only, check-only** dependency (`tsc --noEmit`, see below) — it is never run or emitted.
 - **Run command**: `node server/main.ts` (or `npm start`). esbuild bundles the web UI automatically at startup; type-check via `npm run typecheck`.
 - **Dependency**: `express` (v5) for the server, `esbuild` for bundling the web UI at startup, `@tailwindcss/cli` for compiling the web-UI stylesheet at startup, plus the web UI's browser libraries (`preact`, `marked`, `dompurify`) as runtime deps — esbuild inlines them all into `webui/vendor/bundle.js` from `node_modules` so the UI works offline (no CDN, no `node_modules` static mounts). Dev deps (check-only, never emitted): `typescript`, `@types/node`. Everything else — SQLite, crypto, http, child_process — is built into Node.
 - **Storage**: builtin **`node:sqlite`** (`DatabaseSync`), single file `clown.db` in the clown home dir (default `~/.clown`, `--home`/`CLOWN_HOME`; a legacy `~/.clowndb` is auto-migrated on the first run with the default home). One row per session + one row per message (`messages` table, global autoincrement id); the system prompt is derived from `cwd` and never stored. Emits a harmless `ExperimentalWarning`.

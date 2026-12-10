@@ -8,7 +8,7 @@ conversation state, and running agent loop, all driven through the web UI
 Server-Sent Events API. All sessions and their conversation state are
 persisted in a local **SQLite** database.
 
-- **Target runtime**: the currently installed **Node.js 24.x** (`v24.14.1`),
+- **Target runtime**: the currently installed **Node.js 26.x** (`v26.14.0`),
   TypeScript (`.ts`, ESM). The server has no build step — Node strips the
   types at runtime; the web UI's `.tsx` modules are bundled by esbuild at
   startup (§7.7).
@@ -666,7 +666,7 @@ Each tool invocation receives a `ToolContext`:
 
 ## 13. Technology Choices
 
-- **Node.js 24.x** (the currently installed runtime). The server is
+- **Node.js 26.x** (the currently installed runtime, `v26.14.0`). The server is
   **TypeScript (`.ts`, ESM)** run directly by Node's built-in type stripping
   (`node server/main.ts` — no build step); the web UI is untyped JSX (`.tsx`)
   modules bundled by esbuild at startup (§7.7).
