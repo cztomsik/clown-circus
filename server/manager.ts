@@ -52,12 +52,14 @@ export class SessionManager {
     return s;
   }
 
-  // Fork a session: a new session with the same cwd/model/archived, fresh
-  // id/timestamps, last_error cleared, and a deep copy of the transcript
-  // (the JSON round-trip in importTranscript makes the copy fully independent
-  // of the source's message objects). Allowed while the source is running: if
-  // the copy ends mid-turn (an assistant tool_calls whose tool results have
-  // not all arrived yet — an invalid LLM transcript), settle() strips that
+  // Fork a session: a new session with the source's row fields (cwd, model,
+  // reasoning_effort, archived, title — a fork continues the same
+  // conversation), fresh id/timestamps, idle status, last_error cleared,
+  // total_tokens reset, and a deep copy of the transcript (the JSON
+  // round-trip in importTranscript makes the copy fully independent of the
+  // source's message objects). Allowed while the source is running: if the
+  // copy ends mid-turn (an assistant tool_calls whose tool results have not
+  // all arrived yet — an invalid LLM transcript), settle() strips that
   // message and its partial results; completed transcripts are copied
   // verbatim.
   fork(id) {
@@ -65,17 +67,13 @@ export class SessionManager {
 
     const now = new Date().toISOString();
     const row = {
+      ...src.row,
       id: randomUUID(),
-      cwd: src.row.cwd,
-      model: src.row.model,
-      reasoning_effort: src.row.reasoning_effort,
       status: 'idle',
       created_at: now,
       last_activity: now,
       last_error: null,
       total_tokens: 0,
-      archived: src.row.archived,
-      title: src.row.title, // a fork continues the same conversation
     };
     const s = new Session({ row });
     s.persist(); // the session row must exist before its message rows (FK)

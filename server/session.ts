@@ -73,9 +73,9 @@ export class Session {
   events: any[];
 
   constructor({ row, transcript = [] }) {
-    // Callers hand in a fresh, complete row object (the manager spreads the
-    // DB row on load; create/fork build literals): the session owns it and
-    // mutates it in place.
+    // Callers hand in a fresh, complete row object (create builds a literal;
+    // _load and fork spread a copy): the session owns it and mutates it in
+    // place.
     this.row = row;
     this.messages = [
       { role: 'system', content: buildSystemPrompt(this.row.cwd) },
