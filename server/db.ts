@@ -83,7 +83,7 @@ const openDb = (dbFile) => {
            archived = excluded.archived,
            title = excluded.title`,
       )
-      .run(r.id, r.cwd, r.model, r.reasoning_effort ?? null, r.status, r.created_at, r.last_activity, r.last_error ?? null, r.total_tokens ?? 0, r.archived ? 1 : 0, r.title ?? null);
+      .run(r.id, r.cwd, r.model, r.reasoning_effort, r.status, r.created_at, r.last_activity, r.last_error, r.total_tokens, r.archived ? 1 : 0, r.title);
 
   const insertMessage = (sessionId, data) =>
     Number(db.prepare('INSERT INTO messages (session_id, data) VALUES (?, ?)').run(sessionId, data).lastInsertRowid);

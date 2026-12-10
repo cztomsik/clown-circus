@@ -61,25 +61,16 @@ const turnSummary = (m) =>
     return arg ? `${name}(${arg.length > 60 ? arg.slice(0, 60) + '…' : arg})` : name;
   }).join(' · ');
 
-// Session. Owns the message list (system prompt in memory at [0] + the stored
-// transcript), token counter, the agentic loop, an event emitter (SSE source),
-// and persistence. Each stored message is one `messages` table row and carries
-// its rowid as `id` (embedded on load; the rowid column is authoritative).
-// The run is an in-process async loop guarded by the `running` single-flight
-// flag.
+// Session. Owns the persisted state (`row`, in `sessions` row shape — the
+// in-memory object the DB row mirrors), the message list (system prompt in
+// memory at [0] + the stored transcript), the agentic loop, an event emitter
+// (SSE source), and persistence. Each stored message is one `messages` table
+// row and carries its rowid as `id` (embedded on load; the rowid column is
+// authoritative). The run is an in-process async loop guarded by the
+// `running` single-flight flag.
 export class Session {
-  id: string;
-  cwd: string;
-  model: string;
-  reasoningEffort: string | null;
-  status: string;
-  createdAt: string;
-  lastActivity: string;
-  lastError: string | null;
-  archived: boolean;
-  title: string | null;
+  row: any; // the persisted state, in `sessions` row shape (see db.ts)
   messages: any[];
-  totalTokens: number;
   running: boolean;
   compacting: boolean;
   destroyed: boolean;
@@ -89,19 +80,12 @@ export class Session {
   events: any[];
 
   constructor({ row, transcript = [] }) {
-    this.id = row.id;
-    this.cwd = row.cwd;
-    this.model = row.model;
-    this.reasoningEffort = row.reasoning_effort ?? null;
-    this.status = row.status ?? 'idle';
-    this.createdAt = row.created_at ?? new Date().toISOString();
-    this.lastActivity = row.last_activity ?? this.createdAt;
-    this.lastError = row.last_error ?? null;
-    this.archived = !!row.archived;
-    this.title = row.title ?? null;
-    this.totalTokens = row.total_tokens ?? 0;
+    // Callers hand in a fresh, complete row object (the manager spreads the
+    // DB row on load; create/fork build literals): the session owns it and
+    // mutates it in place.
+    this.row = row;
     this.messages = [
-      { role: 'system', content: buildSystemPrompt(this.cwd) },
+      { role: 'system', content: buildSystemPrompt(this.row.cwd) },
       ...transcript.map((r) => {
         // The rowid column is authoritative: re-embed it on load (legacy rows
         // predate the field, and a fork copy may carry the source's id).
@@ -128,40 +112,11 @@ export class Session {
   // --- Views / persistence --------------------------------------------------
 
   meta() {
-    return {
-      id: this.id,
-      cwd: this.cwd,
-      model: this.model,
-      reasoning_effort: this.reasoningEffort,
-      status: this.status,
-      created_at: this.createdAt,
-      last_activity: this.lastActivity,
-      message_count: this.messages.length,
-      total_tokens: this.totalTokens,
-      last_error: this.lastError,
-      archived: this.archived,
-      title: this.title,
-    };
+    return { ...this.row, message_count: this.messages.length };
   }
 
   detail() {
     return { ...this.meta(), messages: this.messages };
-  }
-
-  row() {
-    return {
-      id: this.id,
-      cwd: this.cwd,
-      model: this.model,
-      reasoning_effort: this.reasoningEffort,
-      status: this.status,
-      created_at: this.createdAt,
-      last_activity: this.lastActivity,
-      last_error: this.lastError,
-      total_tokens: this.totalTokens,
-      archived: this.archived,
-      title: this.title,
-    };
   }
 
   // Persist the session row to SQLite, bumping last_activity first — a
@@ -170,8 +125,8 @@ export class Session {
   // timestamp).
   persist(touch = true) {
     if (this.destroyed) return; // a deleted session must not upsert its row back
-    if (touch) this.lastActivity = new Date().toISOString();
-    db.upsert(this.row());
+    if (touch) this.row.last_activity = new Date().toISOString();
+    db.upsert(this.row);
   }
 
   // --- Transcript edits (memory + DB + SSE in one place) --------------------
@@ -181,7 +136,7 @@ export class Session {
   // appended — it is derived and lives only in memory.
   append(msg) {
     if (this.destroyed) return; // a deleted session's wind-down loop must not (re)insert rows
-    const id = db.insertMessage(this.id, JSON.stringify(msg));
+    const id = db.insertMessage(this.row.id, JSON.stringify(msg));
     msg.id = id; // the rowid is the message's identity (`remove` filters on it)
     this.messages.push(msg);
     this.emit('message', { message: msg });
@@ -222,7 +177,7 @@ export class Session {
     for (const m of msgs) {
       const copy = JSON.parse(JSON.stringify(m)); // round-trip = deep copy
       delete copy.id;
-      copy.id = db.insertMessage(this.id, JSON.stringify(copy));
+      copy.id = db.insertMessage(this.row.id, JSON.stringify(copy));
       this.messages.push(copy);
     }
   }
@@ -265,25 +220,25 @@ export class Session {
   begin() {
     this.abortController = new AbortController();
     this.running = true;
-    this.lastError = null;
+    this.row.last_error = null;
     this.setStatus('running');
   }
 
   end(status, error) {
     this.running = false;
     this.abortController = null;
-    if (error !== undefined) this.lastError = error;
+    if (error !== undefined) this.row.last_error = error;
     this.setStatus(status);
   }
 
   setStatus(status) {
-    const changed = this.status !== status;
-    this.status = status;
+    const changed = this.row.status !== status;
+    this.row.status = status;
     // last_error rides along so clients clear/show the banner on the
     // transition itself (begin() clears it before status→running;
     // end('error', msg) sets it before status→error) — a later re-fetch is
     // not what a live client should have to wait for.
-    if (changed) this.emit('status', { status, last_error: this.lastError });
+    if (changed) this.emit('status', { status, last_error: this.row.last_error });
     this.persist();
   }
 
@@ -297,7 +252,7 @@ export class Session {
     this.destroyed = true; // set before stop(): the wind-down loop must not (re)write
     this.stop();
     this.running = false;
-    this.emit('status', { status: 'stopped', last_error: this.lastError });
+    this.emit('status', { status: 'stopped', last_error: this.row.last_error });
     this.emitter.emit('end');
   }
 
@@ -308,13 +263,13 @@ export class Session {
     let attempts = 2; // initial attempt + 1 auto-retry
     while (attempts-- > 0) {
       const { message, usage } = await llm.chat({
-        model: this.model,
+        model: this.row.model,
         messages,
         tools: toolSchemas,
         maxCompletionTokens: 32 * 1024,
         timeoutMs: config.timeoutMs,
         signal: this.signal,
-        reasoningEffort: this.reasoningEffort,
+        reasoningEffort: this.row.reasoning_effort,
       });
       // A stop issued while this LLM call was in flight aborts the shared
       // signal only after the response has already been received. Drop the
@@ -324,7 +279,7 @@ export class Session {
       // Checked before the token update so a dropped turn doesn't also clobber
       // total_tokens.
       if (this.signal?.aborted) throw new LlmError('aborted');
-      if (usage.total_tokens) this.totalTokens = usage.total_tokens;
+      if (usage.total_tokens) this.row.total_tokens = usage.total_tokens;
       const empty = (message.content == null || message.content === '') && !message.tool_calls?.length;
       // A truncated completion can yield tool_calls whose `arguments` is not
       // valid JSON (the string cut off mid-value). Persisting that message
@@ -371,7 +326,7 @@ export class Session {
 
   toolContext() {
     return {
-      cwd: this.cwd,
+      cwd: this.row.cwd,
       signal: this.signal,
       timeoutMs: config.timeoutMs,
       emit: (e, d) => this.emit(e, d),
@@ -395,13 +350,13 @@ export class Session {
     // `reasoningEffort` undefined = absent from the request: keep the stored
     // value (so init()/retry keep it); an explicit value (incl. null) wins.
     let changed = false;
-    if (model) { this.model = model; changed = true; }
-    if (reasoningEffort !== undefined) { this.reasoningEffort = reasoningEffort; changed = true; }
+    if (model) { this.row.model = model; changed = true; }
+    if (reasoningEffort !== undefined) { this.row.reasoning_effort = reasoningEffort; changed = true; }
     if (changed) this.persist();
     // The first user-sent message titles the session. Set only here (not in
     // appendUser) so prompts that go through run() (compact) can't claim the
     // title; image-only sends yield no title.
-    if (!this.title) this.title = makeTitle(text) || null;
+    if (!this.row.title) this.row.title = makeTitle(text) || null;
     this.appendUser(text);
     void runLoop(this);
   }
@@ -472,7 +427,7 @@ export class Session {
     // While a stop is still in flight, leave the status alone — the wind-down
     // end('stopped') is authoritative there, and a genuine failure during it
     // can still re-set last_error.
-    this.lastError = null;
+    this.row.last_error = null;
     if (!this.running) this.setStatus('idle');
     this.emitRemove(ids);
     this.persist();
@@ -495,7 +450,7 @@ export class Session {
     while (j < this.messages.length && this.messages[j].role === 'tool') j++;
     const undone = turnSummary(this.messages[i]);
     const ids = this.removeRange(i, j);
-    this.lastError = null;
+    this.row.last_error = null;
     if (!this.running) this.setStatus('idle');
     this.emitRemove(ids);
     this.persist();
@@ -511,12 +466,12 @@ export class Session {
     // is cleared too — the wiped transcript no longer contains the failed
     // completion (same settle rule as undo(); doCompact's internal clear()
     // hits this with status already idle, so it's a no-op there).
-    this.title = null;
+    this.row.title = null;
     const gone = this.messages.slice(1).map((m) => m.id);
     this.messages.length = 1;
-    this.messages[0] = { role: 'system', content: buildSystemPrompt(this.cwd) };
+    this.messages[0] = { role: 'system', content: buildSystemPrompt(this.row.cwd) };
     if (gone.length) db.deleteMessages(gone);
-    this.lastError = null;
+    this.row.last_error = null;
     if (!this.running) this.setStatus('idle');
     this.emitHistory();
     this.persist();
@@ -573,11 +528,11 @@ export class Session {
   // backfill for sessions persisted before titles existed (the manager calls
   // it at startup; no-op once the title is set).
   backfillTitle() {
-    if (this.title) return;
+    if (this.row.title) return;
     for (const m of this.messages) {
       if (m.role !== 'user') continue;
       const t = makeTitle(m.content);
-      if (t) { this.title = t; return; }
+      if (t) { this.row.title = t; return; }
     }
   }
 
@@ -586,7 +541,7 @@ export class Session {
   // are hidden from the default
   // `GET /sessions` list.
   setArchived(archived) {
-    this.archived = !!archived;
+    this.row.archived = !!archived;
     this.persist();
   }
 
@@ -614,14 +569,14 @@ export class Session {
       const fmt =
         'The conversation history has been compacted to save context space. Acknowledge this and ask user what they want to do next.\n\n' +
         `<compacted summary>\n${last.content ?? ''}\n</compacted summary>`;
-      const keep = this.title; // compacting continues the conversation: clear()
-      this.clear();            // would drop the title, so restore it
-      this.title = keep;
+      const keep = this.row.title; // compacting continues the conversation:
+      this.clear();                // clear() drops the title, so restore it
+      this.row.title = keep;
       await this.run(fmt);
     } catch (err) {
-      this.status = 'error';
-      this.lastError = err?.message ?? String(err);
-      this.emit('error', { message: this.lastError });
+      this.row.status = 'error';
+      this.row.last_error = err?.message ?? String(err);
+      this.emit('error', { message: this.row.last_error });
       try { this.persist(); } catch { /* a DB failure at finalize must not reject the run */ }
     } finally {
       this.compacting = false;

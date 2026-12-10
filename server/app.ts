@@ -110,17 +110,17 @@ export const buildApp = ({ manager }) => {
     if (typeof model !== 'string' || model === '')
       throw new HttpError(400, 'bad_request', 'model is required');
     s.send(message, model, effortOf(req.body?.reasoning_effort)); // throws 409 if busy
-    res.status(202).json({ id: s.id, status: 'running' });
+    res.status(202).json({ id: s.row.id, status: 'running' });
   });
 
   // --- 7.4 Controls ---------------------------------------------------------
   const session = (fn) => (req, res) => fn(manager.require(req.params.id), res);
-  const started = (s) => ({ id: s.id, status: 'running' });
-  const done = (s) => ({ id: s.id, status: s.status });
+  const started = (s) => ({ id: s.row.id, status: 'running' });
+  const done = (s) => ({ id: s.row.id, status: s.row.status });
 
   app.post('/sessions/:id/stop', session((s, res) => {
     s.stop();
-    res.json({ status: s.status });
+    res.json({ status: s.row.status });
   }));
 
   app.post('/sessions/:id/undo', session((s, res) => res.json({ undone: s.undo() })));
@@ -164,12 +164,12 @@ export const buildApp = ({ manager }) => {
   // Archived sessions persist but are hidden from the default GET /sessions.
   app.post('/sessions/:id/archive', session((s, res) => {
     s.setArchived(true);
-    res.json({ id: s.id, archived: true });
+    res.json({ id: s.row.id, archived: true });
   }));
 
   app.post('/sessions/:id/unarchive', session((s, res) => {
     s.setArchived(false);
-    res.json({ id: s.id, archived: false });
+    res.json({ id: s.row.id, archived: false });
   }));
 
   // Fork the session: a new session with the same cwd/model and a deep copy of

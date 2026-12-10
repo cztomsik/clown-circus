@@ -53,8 +53,8 @@ export const runLoop = async (session) => {
   try {
     if (status === 'stopped') session.emitRemove(session.settle());
     session.end(status, error);
-    if (status !== 'error') session.emit('done', { total_tokens: session.totalTokens });
+    if (status !== 'error') session.emit('done', { total_tokens: session.row.total_tokens });
   } catch (err) {
-    logErr(`[loop] session=${session.id} failed to finalize run:`, err);
+    logErr(`[loop] session=${session.row.id} failed to finalize run:`, err);
   }
 };

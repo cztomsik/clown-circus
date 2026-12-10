@@ -23,9 +23,11 @@ export class SessionManager {
     for (const row of db.all()) {
       // An in-flight loop can't survive a restart: running/stopped -> idle.
       const status = row.status === 'running' || row.status === 'stopped' ? 'idle' : row.status;
-      const s = new Session({ row: { ...row, status }, transcript: bySession.get(row.id) ?? [] });
+      // The session owns (mutates) its row object, so hand it a fresh copy;
+      // !! normalizes SQLite's 0/1 to the boolean the API emits.
+      const s = new Session({ row: { ...row, status, archived: !!row.archived }, transcript: bySession.get(row.id) ?? [] });
       s.backfillTitle(); // pre-title DBs: derive from the first user message
-      this.sessions.set(s.id, s);
+      this.sessions.set(s.row.id, s);
       s.persist(false); // status rewrite is not activity: keep the stored timestamp
     }
   }
@@ -47,7 +49,7 @@ export class SessionManager {
     };
     const s = new Session({ row });
     s.persist();
-    this.sessions.set(s.id, s);
+    this.sessions.set(s.row.id, s);
     return s;
   }
 
@@ -65,29 +67,29 @@ export class SessionManager {
     const now = new Date().toISOString();
     const row = {
       id: randomUUID(),
-      cwd: src.cwd,
-      model: src.model,
-      reasoning_effort: src.reasoningEffort,
+      cwd: src.row.cwd,
+      model: src.row.model,
+      reasoning_effort: src.row.reasoning_effort,
       status: 'idle',
       created_at: now,
       last_activity: now,
       last_error: null,
       total_tokens: 0,
-      archived: src.archived,
-      title: src.title, // a fork continues the same conversation
+      archived: src.row.archived,
+      title: src.row.title, // a fork continues the same conversation
     };
     const s = new Session({ row });
     s.persist(); // the session row must exist before its message rows (FK)
     s.importTranscript(src.messages.slice(1)); // system prompt is re-derived
     s.settle(); // a running source may end with pending tool_calls
-    this.sessions.set(s.id, s);
+    this.sessions.set(s.row.id, s);
     return s;
   }
 
   list({ includeArchived = false } = {}) {
     return [...this.sessions.values()]
-      .filter((s) => includeArchived || !s.archived)
-      .sort((a, b) => (a.lastActivity < b.lastActivity ? 1 : -1))
+      .filter((s) => includeArchived || !s.row.archived)
+      .sort((a, b) => (a.row.last_activity < b.row.last_activity ? 1 : -1))
       .map((s) => s.meta());
   }
 
