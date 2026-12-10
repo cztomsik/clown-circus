@@ -191,9 +191,8 @@ CREATE INDEX IF NOT EXISTS idx_messages_session ON messages (session_id);
 > → `medium`) and made both columns NOT NULL (SQLite 3.53+ `ALTER TABLE …
 > ALTER COLUMN … SET NOT NULL`, §10.2), so the columns can never be null.
 > Like the last-used model, `retry`/`init`/`compact` reuse it and `fork`
-> copies it.
-> Sessions persisted before v4 are backfilled at startup from their first user
-> message. The web UI falls back to the `cwd` basename when it is null.
+> copies it. The web UI falls back to the `cwd` basename when the title is
+> null.
 
 ### 5.3 Runtime model
 

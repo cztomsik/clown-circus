@@ -512,18 +512,6 @@ export class Session {
     return { keep: k, trimmed: n, truncatedResults, reasoningRemoved };
   }
 
-  // Fill a null title from the first user message that carries text — the
-  // backfill for sessions persisted before titles existed (the manager calls
-  // it at startup; no-op once the title is set).
-  backfillTitle() {
-    if (this.row.title) return;
-    for (const m of this.messages) {
-      if (m.role !== 'user') continue;
-      const t = makeTitle(m.content);
-      if (t) { this.row.title = t; return; }
-    }
-  }
-
   // Flag the session as archived (or not). A metadata-only edit: allowed while
   // running, it never touches the conversation. Archived sessions persist but
   // are hidden from the default

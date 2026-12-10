@@ -26,7 +26,6 @@ export class SessionManager {
       // The session owns (mutates) its row object, so hand it a fresh copy;
       // !! normalizes SQLite's 0/1 to the boolean the API emits.
       const s = new Session({ row: { ...row, status, archived: !!row.archived }, transcript: bySession.get(row.id) ?? [] });
-      s.backfillTitle(); // pre-title DBs: derive from the first user message
       this.sessions.set(s.row.id, s);
       s.persist(false); // status rewrite is not activity: keep the stored timestamp
     }
