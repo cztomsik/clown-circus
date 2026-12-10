@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { config } from './config.ts';
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 7;
 
 const openDb = (dbFile) => {
   mkdirSync(dirname(dbFile), { recursive: true });
@@ -16,7 +16,7 @@ const openDb = (dbFile) => {
       id            TEXT PRIMARY KEY,
       cwd           TEXT NOT NULL,
       model         TEXT NOT NULL,
-      reasoning_effort TEXT,
+      reasoning_effort TEXT NOT NULL,
       status        TEXT NOT NULL DEFAULT 'idle',
       created_at    TEXT NOT NULL,
       last_activity TEXT NOT NULL,
@@ -64,6 +64,27 @@ const openDb = (dbFile) => {
     }
     if (v < 4) db.exec('ALTER TABLE sessions ADD COLUMN title TEXT');
     if (v < 5) db.exec('ALTER TABLE sessions ADD COLUMN reasoning_effort TEXT');
+    if (v < 7) {
+      // v7: `model`/`reasoning_effort` become NOT NULL. SET NOT NULL needs
+      // SQLite 3.53+ (`ALTER TABLE … ALTER COLUMN … SET NOT NULL`); on an
+      // already-NOT-NULL column it just replaces the constraint, so it is
+      // harmless. NULLs are backfilled first so the constraint can be added.
+      const sq = String(db.prepare('SELECT sqlite_version() AS v').get().v);
+      const [maj, min] = sq.split('.').map(Number);
+      if (maj < 3 || (maj === 3 && min < 53))
+        throw new Error(`schema v7 requires SQLite 3.53+; found ${sq}`);
+      db.exec('BEGIN');
+      try {
+        db.exec(`UPDATE sessions SET model = COALESCE(model, 'default') WHERE model IS NULL`);
+        db.exec(`UPDATE sessions SET reasoning_effort = COALESCE(reasoning_effort, 'medium') WHERE reasoning_effort IS NULL`);
+        db.exec('ALTER TABLE sessions ALTER COLUMN model SET NOT NULL');
+        db.exec('ALTER TABLE sessions ALTER COLUMN reasoning_effort SET NOT NULL');
+        db.exec('COMMIT');
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
+    }
   }
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
 

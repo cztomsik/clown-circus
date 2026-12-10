@@ -149,7 +149,7 @@ const App = () => {
       });
       setNewCwd(d.cwd);
       setModel(d.model); // pre-fill the select (useModels drops stale values)
-      setEffort(d.reasoning_effort ?? 'medium');
+      setEffort(d.reasoning_effort);
     } catch (err) {
       flashMsg(err.message);
       closeSession();

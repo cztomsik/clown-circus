@@ -11,7 +11,9 @@ persisted in a local **SQLite** database.
 - **Target runtime**: the currently installed **Node.js 26.x** (`v26.14.0`),
   TypeScript (`.ts`, ESM). The server has no build step — Node strips the
   types at runtime; the web UI's `.tsx` modules are bundled by esbuild at
-  startup (§7.7).
+  startup (§7.7). Schema v7 requires the bundled SQLite to be 3.53+
+  (`ALTER TABLE … ALTER COLUMN … SET NOT NULL`, §10.2) — Node 26.14.0 ships
+  3.54.1; a runtime with an older SQLite refuses to start with a clear error.
 - **Storage**: the builtin **`node:sqlite`** module (no external DB server).
 - **No TUI, no terminal.** Everything is an HTTP endpoint.
 
@@ -145,7 +147,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   id            TEXT PRIMARY KEY,               -- UUIDv4
   cwd           TEXT NOT NULL,                  -- absolute working directory
   model         TEXT NOT NULL,                    -- last model used (set on send); the web UI pre-fills its picker from it
-  reasoning_effort TEXT,                          -- nullable; last-used 'low'|'medium'|'high'|'xhigh' (set on send); sent with every LLM call when set
+  reasoning_effort TEXT NOT NULL,                 -- last-used effort (set on send); sent with every LLM call
   status        TEXT NOT NULL DEFAULT 'idle',   -- idle | running | error | stopped
   created_at    TEXT NOT NULL,                  -- ISO 8601
   last_activity TEXT NOT NULL,                  -- ISO 8601
@@ -179,12 +181,17 @@ CREATE INDEX IF NOT EXISTS idx_messages_session ON messages (session_id);
 > `compact` keeps it across its internal clear (a continuation of the same
 > conversation); `fork` copies it; an image-only first send leaves it null.
 >
-> `reasoning_effort` (schema v5) rides along with `model`: it is the
-> `reasoning_effort` field sent in every `/v1/chat/completions` request of a
-> run (both vLLM and llama.cpp accept it), one of `low`/`medium`/`high`/`xhigh`,
-> or null (unset — the field is then omitted from the request entirely, so
-> backends without it are never affected). Like the last-used model, `retry`/
-> `init`/`compact` reuse it and `fork` copies it.
+> `reasoning_effort` (schema v5) rides along with `model`: a required
+> non-empty string in both session endpoints (the web UI's 4-level toggle —
+> `low`/`medium`/`high`/`xhigh` — is the source of the values). The server
+> stores it and passes it verbatim as the `reasoning_effort` field in every
+> `/v1/chat/completions` request of a run (both vLLM and llama.cpp accept it),
+> validating presence only — the backend is the final arbiter of the value.
+> Schema v7 backfilled any NULL rows (`model` → `default`, `reasoning_effort`
+> → `medium`) and made both columns NOT NULL (SQLite 3.53+ `ALTER TABLE …
+> ALTER COLUMN … SET NOT NULL`, §10.2), so the columns can never be null.
+> Like the last-used model, `retry`/`init`/`compact` reuse it and `fork`
+> copies it.
 > Sessions persisted before v4 are backfilled at startup from their first user
 > message. The web UI falls back to the `cwd` basename when it is null.
 
@@ -212,7 +219,8 @@ the raw `messages` are not included in list responses):
 
 ## 6. Session Lifecycle
 
-1. **Created** via `POST /sessions` with a `cwd` and a `model` (both required).
+1. **Created** via `POST /sessions` with a `cwd`, a `model`, and a
+   `reasoning_effort` (all required).
    A row is inserted into SQLite and the session is loaded into memory.
    Status `idle`.
 2. **Running** when an agentic loop is active (after a message/retry/compact).
@@ -283,7 +291,7 @@ endpoint and the static web UI (§7.7). Errors use `4xx`/`5xx` with
     this to fetch everything, then splits archived/non-archived client-side)
   - absent, `"false"`, or `"0"` → **non-archived only** (the default)
 
-`POST /sessions` body (`cwd` and `model` required):
+`POST /sessions` body (`cwd`, `model`, and `reasoning_effort` required):
 
 ```json
 {
@@ -302,16 +310,17 @@ endpoint and the static web UI (§7.7). Errors use `4xx`/`5xx` with
   specifies the model for its run and the value is persisted — the web UI
   pre-fills its model picker from it, and `retry`/`init`/`compact` reuse it.
   There is no server-side default: the client always says which model to use.
-- `reasoning_effort` — **optional** (`low`/`medium`/`high`/`xhigh`); when
-  present it is stored as the session's last-used value and sent with every
-  LLM call of its runs (§8). Absent or `null` → null (the field is then
-  omitted from the LLM request); any other value → `400` `bad_request`.
+- `reasoning_effort` — **required** non-empty string (the web UI's 4-level
+  toggle supplies it; the server passes the value straight through to the LLM
+  request — no value validation, the backend is the final arbiter). It is
+  stored as the session's last-used value and sent with every LLM call of its
+  runs (§8). Absent or not a non-empty string → `400` `bad_request`.
 - `create` — **optional** boolean (default `false`). When `true`, a
   **missing** `cwd` is created (recursively, including absent parents)
   instead of rejected; ignored when the `cwd` already exists.
 - `201` on success, returning the created session (meta + messages).
-- `400` if `cwd` or `model` is missing, `cwd` is not absolute, `cwd` exists
-  but is not a directory, or `reasoning_effort` is not a known level;
+- `400` if `cwd`, `model`, or `reasoning_effort` is missing (absent, non-string,
+  or empty), `cwd` is not absolute, or `cwd` exists but is not a directory;
   `404` `not_found` if `cwd` does not exist (unless `create: true`);
   `500` `internal` if creating it fails (e.g. permissions).
 
@@ -352,11 +361,10 @@ Body: `{ "message": "help me fix the tests", "model": "llama-3", "reasoning_effo
   `400` `bad_request` if missing or empty). It is pinned for the whole run and
   persisted as the session's last-used model (the value the web UI pre-fills
   its picker from; `retry`/`init`/`compact` reuse it).
-- `reasoning_effort` is **optional** (`low`/`medium`/`high`/`xhigh`). When
-  present (including explicit `null`) it pins the run's value and overwrites
-  the session's last-used one; when absent the session's stored value is kept.
-  It is sent in the LLM request body of every call of the run (omitted when
-  null); any other value → `400` `bad_request`.
+- `reasoning_effort` is **required** (non-empty string; the server passes the
+  value straight through to the LLM request — no value validation). It pins
+  the run's value, overwrites the session's last-used one, and is persisted
+  like the model. Absent or not a non-empty string → `400` `bad_request`.
 - `202 Accepted` immediately: `{ "id", "status": "running" }`. The run is
   asynchronous; progress is delivered over the SSE stream (§8) and reflected in
   `GET /sessions/:id`.
@@ -440,7 +448,7 @@ Event types (SSE `event:` field):
 
 | HTTP | `code`            | Meaning |
 |------|-------------------|---------|
-| `400`| `bad_request`     | Malformed body / missing `cwd` or `model` / bad `reasoning_effort` |
+| `400`| `bad_request`     | Malformed body / missing `cwd`, `model`, or `reasoning_effort` |
 | `404`| `not_found`       | Unknown session id / `cwd` missing on create (without `create: true`) |
 | `409`| `session_busy`    | Run-starting call while `running` is true |
 | `500`| `internal`        | Unhandled server error (incl. DB errors) |
@@ -482,8 +490,8 @@ loop:
 emit status=idle, done; persist(status)
 ```
 
-- `agent.next()` is one call to the LLM with `model` (plus `reasoning_effort`,
-  when the session has one set — the field both vLLM and llama.cpp accept) +
+- `agent.next()` is one call to the LLM with `model` (plus the session's
+  `reasoning_effort` — the field both vLLM and llama.cpp accept) +
   `messages` + tool definitions. It
   appends the assistant message (with any `tool_calls`) before returning, so the
   turn is already in history by the time the loop advances.
@@ -583,6 +591,7 @@ get the version bump.
 | 3 | `messages` table (one row per message); `sessions.total_tokens` column; v2 `snapshot` blobs imported into `messages` (system prompts dropped) and `ALTER TABLE sessions DROP COLUMN snapshot` (§5.2) |
 | 4 | `ALTER TABLE sessions ADD COLUMN title TEXT` — the auto-title column (§5.2) |
 | 5 | `ALTER TABLE sessions ADD COLUMN reasoning_effort TEXT` — the last-used reasoning-effort column (§5.2) |
+| 7 | Backfill NULL `model`/`reasoning_effort` (`default`/`medium`) + `ALTER TABLE sessions ALTER COLUMN … SET NOT NULL` on both columns — requires SQLite 3.53+ (§5.2) |
 
 ---
 

@@ -32,7 +32,7 @@ export class SessionManager {
     }
   }
 
-  create({ cwd, model, reasoningEffort = null }) {
+  create({ cwd, model, reasoningEffort }) {
     const now = new Date().toISOString();
     const row = {
       id: randomUUID(),

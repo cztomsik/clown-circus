@@ -293,10 +293,10 @@ primary interface — the UI is just one client of it.
   effort, defaulting to `medium`) on `select()` (the values the server
   persisted from the previous send), and when that value has no matching row
   (stale — removed from the backend) or nothing is selected yet, it falls
-  back to the **first model in the list**. The selected model is sent in the
-  body of every `POST …/messages` (required field) and of `POST /sessions`,
-  and the effort as the optional `reasoning_effort` field — the server pins
-  both for the whole run and persists them as the session's last-used values.
+  back to the **first model in the list**. Both values ride in the body of
+  every `POST …/messages` and `POST /sessions` (both required fields) — the
+  server pins both for the whole run and persists them as the session's
+  last-used values.
   Only when `/models` is empty (LLM unreachable) can the picker be valueless
   — creating a session and sending then flash "no models available".
 - **Sidebar toggle (responsive)** — the `☰` button shows/hides the sidebar.
@@ -474,8 +474,8 @@ primary interface — the UI is just one client of it.
     start right away; the source stays open in the sidebar), and `/help`
     (client-side only — prints the command list).
   - **Send/stop** — the composer's send button (`POST …/messages`, with the
-    model picker's value as the required `model` body field and the picked
-    reasoning effort as the optional `reasoning_effort` field — see
+    model picker's value as the `model` body field and the picked reasoning
+    effort as the `reasoning_effort` field — both required — see
     **Header**) and the running state's `stop`. All control endpoints are
     from SPEC §7.4.
 - **Theme toggle** — a compact icon button in the `Header` (top-right)

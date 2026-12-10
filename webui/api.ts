@@ -32,10 +32,10 @@ export const api = {
     list: ({ includeArchived }: { includeArchived?: boolean } = {}) =>
       get(`/sessions${includeArchived ? '?archived=1' : ''}`),
     get: (id: string) => get(`/sessions/${id}`),
-    create: (args: { cwd: string; model: string; reasoning_effort?: string | null; create?: boolean }) =>
+    create: (args: { cwd: string; model: string; reasoning_effort: string; create?: boolean }) =>
       post('/sessions', args),
     delete: (id: string) => del(`/sessions/${id}`),
-    send: (id: string, args: { message: string | any[]; model: string; reasoning_effort?: string | null }) =>
+    send: (id: string, args: { message: string | any[]; model: string; reasoning_effort: string }) =>
       post(`/sessions/${id}/messages`, args),
     stop: (id: string) => post(`/sessions/${id}/stop`),
     retry: (id: string) => post(`/sessions/${id}/retry`),

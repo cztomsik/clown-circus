@@ -340,19 +340,16 @@ export class Session {
   }
 
   // Append a user message and start the loop (fire-and-forget; the caller gets 202).
-  // `model` (optional) is the model the client wants for this run: it is pinned
-  // for the whole run and persisted as the session's "last used" model, which is
-  // what the web UI pre-fills the picker from (and what retry/init/compact reuse).
-  // `reasoningEffort` (optional) rides along the same way: pinned for the run
-  // and persisted, sent with every LLM call of the run.
-  send(text, model = undefined, reasoningEffort = undefined) {
+  // `model` and `reasoningEffort` are the run's model and effort: both are
+  // pinned for the whole run and persisted as the session's "last used" pair,
+  // which is what the web UI pre-fills the picker from (and what retry/init/
+  // compact reuse). Callers always supply both — the HTTP routes 400 on a
+  // missing value; init() re-sends the stored pair.
+  send(text, model, reasoningEffort) {
     this.assertIdle();
-    // `reasoningEffort` undefined = absent from the request: keep the stored
-    // value (so init()/retry keep it); an explicit value (incl. null) wins.
-    let changed = false;
-    if (model) { this.row.model = model; changed = true; }
-    if (reasoningEffort !== undefined) { this.row.reasoning_effort = reasoningEffort; changed = true; }
-    if (changed) this.persist();
+    this.row.model = model;
+    this.row.reasoning_effort = reasoningEffort;
+    this.persist();
     // The first user-sent message titles the session. Set only here (not in
     // appendUser) so prompts that go through run() (compact) can't claim the
     // title; image-only sends yield no title.
@@ -409,7 +406,7 @@ export class Session {
   }
 
   init() {
-    this.send('Could you /init this project?');
+    this.send('Could you /init this project?', this.row.model, this.row.reasoning_effort);
   }
 
   undo() {

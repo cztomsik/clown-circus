@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, statSync } from 'node:fs';
 import { HttpError, mapError } from './errors.ts';
 import { config } from './config.ts';
-import { llm, REASONING_EFFORTS } from './llm.ts';
+import { llm } from './llm.ts';
 
 const HEARTBEAT_MS = 15000;
 const WEBUI_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'webui');
@@ -45,16 +45,6 @@ export const buildApp = ({ manager }) => {
     res.json({ data: await llm.listModels() });
   });
 
-  // `reasoning_effort` in a request body: absent → undefined (keep the
-  // session's stored value), explicit null → unset, a known level → that
-  // value; anything else → 400.
-  const effortOf = (v) => {
-    if (v === undefined) return undefined;
-    if (v === null) return null;
-    if (typeof v === 'string' && REASONING_EFFORTS.includes(v)) return v;
-    throw new HttpError(400, 'bad_request', `reasoning_effort must be one of: ${REASONING_EFFORTS.join(', ')}`);
-  };
-
   // --- 7.2 Sessions ---------------------------------------------------------
   app.get('/sessions', (req, res) => {
     const { archived } = req.query;
@@ -86,7 +76,10 @@ export const buildApp = ({ manager }) => {
     const model = body.model;
     if (typeof model !== 'string' || model === '')
       throw new HttpError(400, 'bad_request', 'model is required');
-    const s = manager.create({ cwd, model, reasoningEffort: effortOf(body.reasoning_effort) });
+    const effort = body.reasoning_effort;
+    if (typeof effort !== 'string' || effort === '')
+      throw new HttpError(400, 'bad_request', 'reasoning_effort is required');
+    const s = manager.create({ cwd, model, reasoningEffort: effort });
     res.status(201).json(s.detail());
   });
 
@@ -109,7 +102,10 @@ export const buildApp = ({ manager }) => {
     const model = req.body?.model;
     if (typeof model !== 'string' || model === '')
       throw new HttpError(400, 'bad_request', 'model is required');
-    s.send(message, model, effortOf(req.body?.reasoning_effort)); // throws 409 if busy
+    const effort = req.body?.reasoning_effort;
+    if (typeof effort !== 'string' || effort === '')
+      throw new HttpError(400, 'bad_request', 'reasoning_effort is required');
+    s.send(message, model, effort); // throws 409 if busy
     res.status(202).json({ id: s.row.id, status: 'running' });
   });
 
