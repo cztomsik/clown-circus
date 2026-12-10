@@ -11,7 +11,7 @@ database, so state survives restarts.
 
 - **Target runtime**: Node.js 26.x, TypeScript (`.ts`, ESM). The server has no build step (Node strips the types at runtime).
 - **Storage**: the builtin `node:sqlite` module. No external DB server.
-- **Dependencies**: `express` for the server; `esbuild` + `@tailwindcss/cli` (both build the web UI at startup) + the web UI's browser libraries (`preact`, `marked`, `dompurify`) — esbuild inlines them all into `webui/vendor/bundle.js` at startup, so the UI works offline (no CDN).
+- **Dependencies**: `express` for the server; the web UI's browser libraries (`preact`, `marked`, `dompurify`) — esbuild inlines them all into `webui/vendor/bundle.js` at build time, so the UI works offline (no CDN). `esbuild` + `@tailwindcss/cli` are dev-only, run once by `npm run build`.
 - **LLM**: any OpenAI-compatible `/v1/chat/completions` endpoint (llama.cpp by default).
 
 See [`SPEC.md`](SPEC.md) for the full specification and [`WEB_UI.md`](WEB_UI.md) for the web UI.
@@ -24,6 +24,7 @@ See [`SPEC.md`](SPEC.md) for the full specification and [`WEB_UI.md`](WEB_UI.md)
 
 ```bash
 npm install
+npm run build            # one-shot web UI assets → webui/vendor/
 npm start                # -> http://127.0.0.1:8790
 ```
 

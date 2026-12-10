@@ -10,8 +10,8 @@ persisted in a local **SQLite** database.
 
 - **Target runtime**: the currently installed **Node.js 26.x** (`v26.14.0`),
   TypeScript (`.ts`, ESM). The server has no build step — Node strips the
-  types at runtime; the web UI's `.tsx` modules are bundled by esbuild at
-  startup (§7.7). Schema v7 requires the bundled SQLite to be 3.53+
+  types at runtime; the web UI's `.tsx` modules are bundled by a one-shot
+  `npm run build` (§7.7). Schema v7 requires the bundled SQLite to be 3.53+
   (`ALTER TABLE … ALTER COLUMN … SET NOT NULL`, §10.2) — Node 26.14.0 ships
   3.54.1; a runtime with an older SQLite refuses to start with a clear error.
 - **Storage**: the builtin **`node:sqlite`** module (no external DB server).
@@ -30,7 +30,7 @@ persisted in a local **SQLite** database.
   not a stable contract; expect endpoints to change (§7).
 - Provide a **web UI** served at `/` — the **sole public interface** — a pure
   client of that internal API (Preact JSX (`.tsx`) modules, esbuild-bundled
-  at startup), so the server is usable out of the box in a browser. It is
+  by `npm run build`), so the server is usable out of the box in a browser. It is
   expected to grow over time — see [WEB_UI.md](WEB_UI.md) for the full
   description.
 ---
@@ -461,12 +461,13 @@ The web UI — the **sole public interface** — is served at `GET /` from
 `webui/`: a thin `index.html` shell (a single `#root` mount) plus a set of
 small **Preact JSX** (`.tsx`) modules and helpers (the file list is in
 [AGENTS.md](AGENTS.md)).
-At server startup, esbuild bundles the modules and their browser dependencies
-(from `node_modules`) into `webui/vendor/bundle.js`, the only `<script>` in
-the shell, and `@tailwindcss/cli` compiles `webui/styles.css` (Tailwind v4 +
-the colour tokens + plain CSS) into `webui/vendor/tailwind.css`, the shell's
-one `<link>`; background watches keep both fresh. No network CDNs, no
-`node_modules` static mounts — the UI works fully offline. It is a **pure
+A one-shot `npm run build` bundles the modules and their browser dependencies
+(from `node_modules`) with esbuild into `webui/vendor/bundle.js`, the only
+`<script>` in the shell, and compiles `webui/styles.css` (Tailwind v4 + the
+colour tokens + plain CSS) with `@tailwindcss/cli` into
+`webui/vendor/tailwind.css`, the shell's one `<link>`; both are pre-built
+assets, served as-is. No network CDNs, no `node_modules` static mounts — the
+UI works fully offline. It is a **pure
 client** of the API in this section — it adds no server logic, routes, or
 dependencies.
 
@@ -678,7 +679,7 @@ Each tool invocation receives a `ToolContext`:
 - **Node.js 26.x** (the currently installed runtime, `v26.14.0`). The server is
   **TypeScript (`.ts`, ESM)** run directly by Node's built-in type stripping
   (`node server/main.ts` — no build step); the web UI is untyped JSX (`.tsx`)
-  modules bundled by esbuild at startup (§7.7).
+  modules bundled by a one-shot `npm run build` (§7.7).
 - **`node:sqlite`** (builtin) for storage — no external server, no npm
   dependency. It currently emits an `ExperimentalWarning` (harmless; see §15).
 - **Express 5** for the HTTP layer; **SSE** via a minimal helper over the
@@ -686,12 +687,12 @@ Each tool invocation receives a `ToolContext`:
 - **Native `fetch`** for LLM calls (OpenAI-compatible), with an abort signal
   for timeout + stop.
 - **`node:child_process`** for `run_command` (abortable child process).
-- Minimal dependencies: `express`, `esbuild`, `@tailwindcss/cli` (builds the
-  web-UI stylesheet at startup), and the web UI's browser libraries
-  (`preact`, `marked`, `dompurify`) —
-  everything else is built into Node. `typescript` + `@types/node` are
-  dev-only and check-only (`npm run typecheck` → `tsc --noEmit`, config in
-  `tsconfig.json`); they never emit and are not part of the runtime or build.
+- Minimal dependencies: `express`, and the web UI's browser libraries
+  (`preact`, `marked`, `dompurify`) — everything else is built into Node.
+  `esbuild` + `@tailwindcss/cli` and `typescript` + `@types/node` are
+  dev-only: the former run as one-shot `npm run build` tools (the only build
+  step; §7.7), the latter check-only (`npm run typecheck` → `tsc --noEmit`,
+  config in `tsconfig.json`) and never emit.
 
 ---
 

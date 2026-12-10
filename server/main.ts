@@ -1,53 +1,24 @@
 #!/usr/bin/env node
 import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { execFile, spawn } from 'node:child_process';
-import * as esbuild from 'esbuild';
 import { config } from './config.ts';
 import { db } from './db.ts';
 import { seedBuiltinSkills } from './skills.ts';
 import { killAllChildren } from './tools.ts';
 import { SessionManager } from './manager.ts';
 import { buildApp } from './app.ts';
-import { log } from './util.ts';
+import { log, logWarn } from './util.ts';
 
 const WEBUI_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'webui');
 
-const main = async () => {
-  // Bundle the web UI (entry webui/app.tsx, node_modules deps inlined) into one
-  // file at /vendor/bundle.js. Preact JSX (automatic runtime → preact/jsx-runtime).
-  // Blocking build at startup, then a background watch keeps it fresh while the
-  // server runs.
-  const webuiCtx = await esbuild.context({
-    entryPoints: [join(WEBUI_DIR, 'app.tsx')],
-    bundle: true,
-    format: 'esm',
-    target: 'es2022',
-    jsx: 'automatic',
-    jsxImportSource: 'preact',
-    outfile: join(WEBUI_DIR, 'vendor', 'bundle.js'),
-  });
-  await webuiCtx.rebuild(); // blocks startup until the first bundle is on disk
-  webuiCtx.watch(); // no await — rebuilds on webui/*.{js,tsx} changes in the background
-
-  // Build webui/styles.css → vendor/tailwind.css (index.html just links it).
-  // The CLI scans *source files* for class candidates — unlike the old
-  // in-browser JIT, utilities on conditionally rendered elements are always
-  // emitted, so there's no runtime DOM guessing.
-  // The CLI's bin is dist/index.mjs (only ./package.json is in its exports map).
-  const cssCli = join(dirname(fileURLToPath(import.meta.resolve('@tailwindcss/cli/package.json'))), 'dist', 'index.mjs');
-  const cssArgs = ['-i', join(WEBUI_DIR, 'styles.css'), '-o', join(WEBUI_DIR, 'vendor', 'tailwind.css')];
-  const buildCss = () => new Promise<void>((resolve, reject) =>
-    execFile(process.execPath, [cssCli, ...cssArgs], (err) => err ? reject(err) : resolve()));
-  await buildCss(); // blocks startup until the stylesheet is on disk
-  // Keep it fresh: the CLI's own watcher — its source detection tracks
-  // styles.css, index.html, and every .tsx class string, and skips vendor/
-  // (gitignored), so our output can't loop it. `--watch=always` keeps it
-  // alive despite the closed stdin of a spawned (non-TTY) process.
-  const cssWatch = spawn(process.execPath, [cssCli, ...cssArgs, '--watch=always', '--silent'], { stdio: 'ignore' });
-  cssWatch.on('close', (code) => { if (code) log(`css watch exited with code ${code}`); });
-
+const main = () => {
   seedBuiltinSkills(); // create <home>/skills/<name>/SKILL.md for each built-in on first run
+  // The web UI assets are pre-built into webui/vendor/ by `npm run build`;
+  // the API works without them, but the UI shell would 404 its assets.
+  for (const f of ['bundle.js', 'tailwind.css']) {
+    if (!existsSync(join(WEBUI_DIR, 'vendor', f))) logWarn(`webui/vendor/${f} missing — run 'npm run build'`);
+  }
   const manager = new SessionManager();
   const app = buildApp({ manager });
 
@@ -64,8 +35,6 @@ const main = async () => {
     log(`${sig} received, shutting down`);
     killAllChildren(); // don't orphan in-flight or backgrounded commands
     server.close(() => {
-      cssWatch.kill();
-      webuiCtx.dispose();
       db.close();
       process.exit(0);
     });

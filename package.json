@@ -9,21 +9,24 @@
   },
   "scripts": {
     "start": "node server/main.ts",
+    "build": "npm run build:js && npm run build:css",
+    "build:js": "esbuild webui/app.tsx --bundle --format=esm --target=es2022 --jsx=automatic --jsx-import-source=preact --outfile=webui/vendor/bundle.js",
+    "build:css": "tailwindcss -i webui/styles.css -o webui/vendor/tailwind.css",
     "typecheck": "tsc --noEmit"
   },
   "engines": {
     "node": ">=24"
   },
   "dependencies": {
-    "@tailwindcss/cli": "^4.3.3",
     "dompurify": "^3.4.14",
-    "esbuild": "^0.28.2",
     "express": "^5.1.0",
     "marked": "^18.0.11",
     "preact": "^10.29.8"
   },
   "devDependencies": {
+    "@tailwindcss/cli": "^4.3.3",
     "@types/node": "^26.4.0",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
   }
 }

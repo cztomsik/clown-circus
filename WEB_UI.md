@@ -2,7 +2,7 @@
 
 The web UI is a **first-class part of Clown-Circus**. It is minimal today (a
 thin shell page plus a small set of Preact **JSX** (`.tsx`) modules, bundled
-at server startup by esbuild) and is
+by a one-shot `npm run build`) and is
 expected to grow;
 this file is the authoritative
 description of what the UI is, what it uses, and the constraints it must keep
@@ -18,7 +18,8 @@ primary interface — the UI is just one client of it.
   plus `<script type="module" src="/vendor/bundle.js">` — no static UI markup
   (the whole UI is rendered by Preact at runtime).
 - **`webui/styles.css`** — the **single source of all web-UI styles**,
-  compiled at startup into `/vendor/tailwind.css` (see **Tailwind CSS build**):
+  compiled by `npm run build` into `/vendor/tailwind.css` (see **Tailwind CSS
+  build**):
   `@import "tailwindcss"`, the colour palette as `--color-*` tokens in an
   `@theme` block (the default **dark** theme, plus tokens used only from plain
   CSS — `--color-code`, `--color-material`, `--color-accent2`), the **light**
@@ -27,30 +28,24 @@ primary interface — the UI is just one client of it.
   `.grad-accent`, `.sw` toggle, `.spinner`, scrollbars, keyframes, the user
   bubble). Markdown `.md` typography is a runtime-injected `<style>` in
   `webui/Markdown.tsx` (shared by every `<Markdown>` instance).
-- **esbuild bundle** — `server/main.ts` runs an esbuild build (runtime
-  `dependency`, not dev-only) **at server startup**: entry `webui/app.tsx`,
-  `bundle: true`, `format: esm`, `target: es2022`, `jsx: automatic` +
-  `jsxImportSource: preact` (JSX compiles to `preact/jsx-runtime`), outfile
-  `webui/vendor/bundle.js`. An initial blocking build runs before `listen`,
-  then `ctx.watch()` (no await) keeps the bundle fresh in the background as
-  `webui/*.{js,tsx}` changes; `ctx.dispose()` runs on shutdown. The modules
+- **esbuild bundle** — `npm run build` runs a one-shot esbuild build
+  (`esbuild` is a dev `dependency`, never part of the server runtime): entry
+  `webui/app.tsx`, `bundle: true`, `format: esm`, `target: es2022`,
+  `jsx: automatic` + `jsxImportSource: preact` (JSX compiles to
+  `preact/jsx-runtime`), outfile `webui/vendor/bundle.js`. The modules
   keep bare imports (`import { render } from "preact"`, `import { useState }
   from "preact/hooks"`, `import { marked } from "marked"`,
   `import DOMPurify from "dompurify"`); esbuild resolves and inlines them from
   `node_modules` at build time — **no network, fully offline**. The packages
-  are real `dependencies` in `package.json`: esbuild bundles them at runtime,
-  and `tsc --noEmit` resolves the bare imports for the check-only type
+  are real `dependencies` in `package.json`: esbuild bundles them, and
+  `tsc --noEmit` resolves the bare imports for the check-only type
   declarations. `webui/vendor/` is generated output (git-ignored, excluded
-  from the tsconfig).
-- **Tailwind CSS build** — `server/main.ts` also compiles **Tailwind CSS v4** at
-  startup, via `@tailwindcss/cli` (a real `dependency`, run as a child `node`
-  process): input `webui/styles.css` → output
-  `webui/vendor/tailwind.css` (served at `/vendor/tailwind.css`), a blocking
-  build before `listen`, then a second CLI process runs with `--watch=always`
-  (`always` keeps a non-TTY spawned child watching despite its closed stdin)
-  and its own source detection tracks `styles.css`, `index.html`, and every
-  `.tsx` class string — `vendor/` is git-ignored so the output can't loop the
-  watcher. Killed on shutdown. Because the CLI
+  from the tsconfig). The server never builds or watches anything — it just
+  serves the pre-built assets (and warns on startup if they are missing).
+- **Tailwind CSS build** — `npm run build` also compiles **Tailwind CSS v4**,
+  via `@tailwindcss/cli` (a dev `dependency`): input `webui/styles.css` →
+  output `webui/vendor/tailwind.css` (served at `/vendor/tailwind.css`).
+  Because the CLI
   scans **source files** for class candidates (the old `@tailwindcss/browser`
   JIT scanned the *live DOM*), utilities used only by conditionally rendered
   elements are always emitted — no DOM-dependent styling. Everything is
@@ -191,13 +186,14 @@ primary interface — the UI is just one client of it.
   empty/unknown type — iOS Safari reports no MIME for a pasted image, so the
   real validation is the decode in `prepareImageDataURL`). Pure DOM, no
   Preact — kept separate from the no-DOM `util.ts`.
-- Bundled at server startup (consistent with SPEC §7.7). The modules are plain
-  static files in `webui/`; esbuild bundles `webui/app.tsx` + its deps
-  (**Preact (+ `jsx-runtime`) + marked + DOMPurify**) into
-  `webui/vendor/bundle.js` from `node_modules` at startup (see **esbuild
-  bundle** above), and `@tailwindcss/cli` compiles `webui/styles.css` into
-  `webui/vendor/tailwind.css` (see **Tailwind CSS build** above). Nothing is
-  fetched from a network CDN, so the UI works offline.
+- Bundled by a one-shot `npm run build` (consistent with SPEC §7.7). The
+  modules are plain static files in `webui/`; esbuild bundles
+  `webui/app.tsx` + its deps (**Preact (+ `jsx-runtime`) + marked +
+  DOMPurify**) into `webui/vendor/bundle.js` from `node_modules` (see
+  **esbuild bundle** above), and `@tailwindcss/cli` compiles
+  `webui/styles.css` into `webui/vendor/tailwind.css` (see **Tailwind CSS
+  build** above). Nothing is fetched from a network CDN, so the UI works
+  offline.
 - The UI is a **pure client**: every action goes through the existing REST +
   SSE endpoints (the lone exception is `open in vscode`, a local `vscode://`
   URI). It adds no server-side logic, routes, or dependencies.
@@ -489,11 +485,11 @@ primary interface — the UI is just one client of it.
 
 ## Constraints / invariants
 
-- **Static modules, built at startup.** All UI source lives in `webui/` and
-  is served as-is by `express.static`; the built assets are the esbuild output
+- **Static modules, pre-built.** All UI source lives in `webui/` and is
+  served as-is by `express.static`; the built assets are the esbuild output
   `webui/vendor/bundle.js` and the Tailwind stylesheet
-  `webui/vendor/tailwind.css` (both rebuilt at every startup + background
-  watch — see **esbuild bundle** / **Tailwind CSS build** above). The runtime
+  `webui/vendor/tailwind.css`, produced by a one-shot `npm run build` (see
+  **esbuild bundle** / **Tailwind CSS build** above). The runtime
   libraries (Preact, marked, DOMPurify) are all inlined from `node_modules`
   by esbuild — no `node_modules` static mounts remain.
   Nothing is fetched from a network CDN, so the UI works fully
