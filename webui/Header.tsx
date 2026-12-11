@@ -1,7 +1,7 @@
 import { IconBtn, Menu, StatusDot } from './primitives';
 import { ModelSelect } from './ModelSelect';
 import { fmtTokens, sessionTitle, vscodeUri } from './util';
-import { IcHamburger, IcDots, IcSun, IcMoon, IcCode, IcArchive, IcTrash, IcX } from './icons';
+import { IcHamburger, IcDots, IcSun, IcMoon, IcCode, IcArchive, IcTrash, IcX, IcPlug } from './icons';
 
 // The session-level actions for the ⋮ dropdown. Only things that aren't
 // reachable from the composer live here — conversation manipulation
@@ -17,7 +17,7 @@ const menuItems = (view) => view ? [
 ] : [];
 
 export const Header = ({ cfg, theme, sideOpen, onSideToggle, onThemeToggle, view, onAction, onDel, onClose,
-                   model, onModelChange, models, visionModels, effort, onEffortChange }) => {
+                   modelRef, providers, onPick, effort, onEffortChange, onOpenProviders }) => {
   const run = (key) => {
     if (key === 'open-vscode') {
       const uri = vscodeUri(view.cwd);
@@ -50,12 +50,16 @@ export const Header = ({ cfg, theme, sideOpen, onSideToggle, onThemeToggle, view
 
       <div class="flex-1"></div>
 
-      {/* Right: model picker + ⋮ + theme */}
+      {/* Right: providers + model picker + ⋮ + theme */}
       <div class="flex items-center gap-[7px]">
-        {/* Model picker (opens the model + reasoning-effort modal) */}
-        <ModelSelect models={models} model={model} effort={effort}
-                     onPickModel={onModelChange} onPickEffort={onEffortChange}
-                     visionModels={visionModels} />
+        {/* LLM providers (opens the providers management modal) */}
+        <IconBtn title="LLM providers" aria-label="LLM providers" onClick={onOpenProviders}>
+          <IcPlug />
+        </IconBtn>
+
+        {/* Model picker (model ref + provider switcher + model list + reasoning-effort modal) */}
+        <ModelSelect providers={providers} modelRef={modelRef} effort={effort}
+                     onPick={onPick} onPickEffort={onEffortChange} />
 
         {/* Session actions (⋮) — only when a session is open */}
         {view ? (

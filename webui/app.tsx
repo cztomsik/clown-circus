@@ -1,14 +1,15 @@
 import { render } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { api } from './api';
-import { baseName, parseCommand, SLASH_COMMANDS, sessionTitle } from './util';
+import { baseName, parseCommand, parseModelRef, SLASH_COMMANDS, sessionTitle } from './util';
 import { prepareImageDataURL } from './image';
 import {
-  useLocalStorage, useModels, useSessions, useSessionView, useAttachments, useFlash, useTheme,
+  useLocalStorage, useProviders, useModelsFor, useSessions, useSessionView, useAttachments, useFlash, useTheme,
 } from './hooks';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { Main } from './Main';
+import { Providers } from './Providers';
 
 // md breakpoint: >= it the sidebar is in-flow; below it, an overlay drawer
 // (auto-collapsed by default on mobile).
@@ -43,7 +44,19 @@ const App = () => {
   const { flash, flashMsg } = useFlash();
   const { theme, toggleTheme } = useTheme();
   const { sessions, refresh } = useSessions();
-  const { models, model, setModel, isVisionCapable, visionModels } = useModels();
+  const { providers, refresh: refreshProviders } = useProviders();
+  // Model ref ("<provider>:<model>") the next send/create runs on — one
+  // string names both endpoint and model (no server-side default). Pre-filled
+  // from the open session's pin (select()); an empty ref takes the first
+  // model once a list loads.
+  const [modelRef, setModelRef] = useState('');
+  const refParts = parseModelRef(modelRef);
+  // Provider whose model list to fetch: the ref's, when known; the first one
+  // when the ref is empty (prefill); null for a gone provider.
+  const listProvider = refParts
+    ? (providers.some((p) => p.id === refParts.provider) ? refParts.provider : null)
+    : (providers[0]?.id ?? null);
+  const { ids: models, vision: visionModels, forProvider } = useModelsFor(listProvider);
   const [current, setCurrent] = useState(null);
   const { view, setView, patch, clear } = useSessionView(current, { refresh, onFlash: flashMsg });
   const { attachments, set: setAttachments, addFiles, removeAttachment } = useAttachments(flashMsg);
@@ -57,6 +70,8 @@ const App = () => {
   // the model), defaulting to 'medium' and pre-filled from the open session's
   // last-used value on select().
   const [effort, setEffort] = useState('medium');
+  // The providers management modal (header plug button).
+  const [showProviders, setShowProviders] = useState(false);
   const [sideOpen, setSideOpen] = useState(isWide);
   // Archived sessions are fetched (see useSessions) but hidden by default; the
   // sidebar toggle flips this. Not persisted.
@@ -69,12 +84,29 @@ const App = () => {
   const toggleGroup = (cwd) =>
     setCollapsed((c) => (c.includes(cwd) ? c.filter((x) => x !== cwd) : [...c, cwd]));
 
-  // The /config summary (base_url · db) shown in the header when no session is
+  // Pre-fill an *empty* ref with the first provider's first model. A set ref
+  // — even a stale one — is the truth for what the session runs and is never
+  // rewritten. Gated on `forProvider`: while a switch is in flight the loaded
+  // list is still the previous provider's.
+  useEffect(() => {
+    if (forProvider !== listProvider) return;
+    if (!modelRef && models.length) setModelRef(`${listProvider}:${models[0]}`);
+  }, [models, modelRef, forProvider, listProvider]);
+
+  // Image attachments only make sense for vision-capable models; a ref we
+  // can't check (unparseable, gone provider, unlisted model) counts as capable.
+  const isVisionCapable = (ref) => {
+    const parts = parseModelRef(ref);
+    if (!parts || forProvider !== parts.provider) return true;
+    return !models.includes(parts.model) || visionModels.has(parts.model);
+  };
+
+  // The /config summary (home dir) shown in the header when no session is
   // open — a one-shot status line, so it stays here rather than in a hook.
   const [cfg, setCfg] = useState('loading…');
   useEffect(() => {
     (async () => {
-      try { const c = await api.config.get(); setCfg(`${c.base_url} · home: ${c.home}`); }
+      try { const c = await api.config.get(); setCfg(`home: ${c.home}`); }
       catch { setCfg(''); }
     })();
   }, []);
@@ -136,8 +168,8 @@ const App = () => {
         archived: d.archived, title: d.title,
       });
       setNewCwd(d.cwd);
-      setModel(d.model); // pre-fill the select (useModels drops stale values)
-      setEffort(d.reasoning_effort);
+      setModelRef(d.model ?? ''); // pre-fill the picker (an empty ref takes the first model once a list loads)
+      setEffort(d.reasoning_effort ?? 'medium');
     } catch (err) {
       flashMsg(err.message);
       closeSession();
@@ -145,17 +177,17 @@ const App = () => {
   };
 
   const onNew = async (cwd) => {
-    if (!model) { flashMsg('no models available — check the LLM endpoint'); return; }
+    if (current && view?.id !== current) return;
+    if (!modelRef) { flashMsg('no models available — check the LLM endpoint'); return; }
     try {
       let s;
       try {
-        s = await api.sessions.create({ cwd, model, reasoning_effort: effort });
+        s = await api.sessions.create({ cwd, model: modelRef, reasoning_effort: effort });
       } catch (err) {
-        // The only 404 a create can return is a missing cwd: offer to create
-        // the folder and retry.
+        // A 404 on create means missing cwd (or a gone provider): offer to create the folder and retry.
         if (err.code !== 'not_found') throw err;
         if (!confirm(`folder ${cwd} does not exist — create it?`)) return;
-        s = await api.sessions.create({ cwd, model, reasoning_effort: effort, create: true });
+        s = await api.sessions.create({ cwd, model: modelRef, reasoning_effort: effort, create: true });
       }
       await refresh();
       await select(s.id);
@@ -219,6 +251,9 @@ const App = () => {
     if ((!text && !attachments.length) || !current) return;
     const parsed = parseCommand(text);
     if (parsed) { runCommand(parsed); return; }
+    // A view/current mismatch means this session's detail is still fetching —
+    // sending now would pin it to the previous session's model values.
+    if (view?.id !== current) return;
     if (view?.status === 'running') return;
     const savedAttachments = attachments;
     setInput('');
@@ -236,8 +271,8 @@ const App = () => {
       } else {
         message = text;
       }
-      if (!model) { flashMsg('no models available — check the LLM endpoint'); setInput(text); setAttachments(savedAttachments); return; }
-      await api.sessions.send(current, { message, model, reasoning_effort: effort });
+      if (!modelRef) { flashMsg('no models available — check the LLM endpoint'); setInput(text); setAttachments(savedAttachments); return; }
+      await api.sessions.send(current, { message, model: modelRef, reasoning_effort: effort });
     } catch (err) { flashMsg(err.message); setInput(text); setAttachments(savedAttachments); }
   };
 
@@ -285,8 +320,10 @@ const App = () => {
       <Header cfg={cfg} theme={theme} sideOpen={sideOpen}
               onSideToggle={() => setSideOpen((o) => !o)} onThemeToggle={toggleTheme}
               view={view} onAction={handleAction} onDel={del} onClose={closeSession}
-              model={model} onModelChange={setModel} models={models} visionModels={visionModels}
-              effort={effort} onEffortChange={setEffort} />
+              modelRef={modelRef} providers={providers}
+              onPick={(ref) => setModelRef(ref)}
+              effort={effort} onEffortChange={setEffort}
+              onOpenProviders={() => setShowProviders(true)} />
       <div class="flex-1 flex min-h-0">
         {sideOpen ? (
           // mobile (<md): fixed overlay drawer + dimmed backdrop;
@@ -305,9 +342,12 @@ const App = () => {
         <Main view={view} flash={flash} cfg={cfg} sessions={sessions} onSelect={select}
               input={input} setInput={setInput}
               attachments={attachments} onAddFiles={addFiles} onRemoveAttachment={removeAttachment}
-              visionCapable={isVisionCapable(view?.model)}
+              visionCapable={isVisionCapable(view?.model ?? '')}
               onSend={send} onStop={stop} onKey={onKey} />
       </div>
+
+      <Providers open={showProviders} onClose={() => setShowProviders(false)}
+                 providers={providers} sessions={sessions} onChanged={refreshProviders} />
     </div>
   );
 };

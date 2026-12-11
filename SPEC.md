@@ -40,8 +40,9 @@ persisted in a local **SQLite** database.
 - No terminal client.
 - No authentication/authorization, rate limiting, or multi-tenancy hardening
   beyond binding to localhost by default (see §14).
-- No change to the model provider contract: it still targets an OpenAI-compatible
-  `/v1/chat/completions` endpoint (llama.cpp by default).
+- No change to the model provider contract: it still targets OpenAI-compatible
+  `/v1/chat/completions` endpoints — any number of them, as named
+  **providers** stored in the DB (§7.1).
 - No external database server — storage is embedded SQLite only.
 - No distributed server / horizontal scaling.
 
@@ -93,8 +94,10 @@ SQLite store is the sole system of record.
                                    Filesystem + shell (per-session cwd)
                                               │
                                               ▼
-                          LLM: OpenAI-compatible /v1/chat/completions
-                          (llama.cpp, default http://127.0.0.1:8080)
+                        LLM: OpenAI-compatible /v1/chat/completions
+                        (one of the `providers` stored in the DB —
+                        llama.cpp, vLLM, OpenRouter, …; a fresh install
+                        seeds `default` at http://127.0.0.1:8080)
 ```
 
 Component responsibilities live one-file-per-concern under `server/` — the file
@@ -143,10 +146,17 @@ via `--home`/`CLOWN_HOME`. Created/migrated on startup
 first run with the default home (§10.1).
 
 ```sql
+CREATE TABLE IF NOT EXISTS providers (
+  id         TEXT PRIMARY KEY,                -- the provider's name (^[A-Za-z0-9_]+$); immutable — it is the provider part of sessions' model refs (§7.1)
+  base_url   TEXT NOT NULL,                   -- OpenAI-compatible endpoint (trailing slashes stripped)
+  api_key    TEXT,                            -- nullable; write-only (masked to `has_key` in every response)
+  created_at TEXT NOT NULL                    -- ISO 8601
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
   id            TEXT PRIMARY KEY,               -- UUIDv4
   cwd           TEXT NOT NULL,                  -- absolute working directory
-  model         TEXT NOT NULL,                    -- last model used (set on send); the web UI pre-fills its picker from it
+  model         TEXT NOT NULL,                    -- model ref "<provider>:<model>" (last used, set on send); the web UI pre-fills its picker from it
   reasoning_effort TEXT NOT NULL,                 -- last-used effort (set on send); sent with every LLM call
   status        TEXT NOT NULL DEFAULT 'idle',   -- idle | running | error | stopped
   created_at    TEXT NOT NULL,                  -- ISO 8601
@@ -193,6 +203,13 @@ CREATE INDEX IF NOT EXISTS idx_messages_session ON messages (session_id);
 > Like the last-used model, `retry`/`init`/`compact` reuse it and `fork`
 > copies it. The web UI falls back to the `cwd` basename when the title is
 > null.
+>
+> `providers` (schema v8) holds the LLM endpoints (§7.1). The migration seeds
+> a `default` provider at `http://127.0.0.1:8080` (only if the table is still
+> empty — a later wipe stays wiped) and re-points sessions' bare model names
+> to `default:<model>` (names already containing a `:` are left alone). An
+> install whose LLM runs elsewhere just re-points `default` in the web UI —
+> the sessions' refs only name `default`, so they follow.
 
 ### 5.3 Runtime model
 
@@ -220,8 +237,8 @@ the raw `messages` are not included in list responses):
 
 ## 6. Session Lifecycle
 
-1. **Created** via `POST /sessions` with a `cwd`, a `model`, and a
-   `reasoning_effort` (all required).
+1. **Created** via `POST /sessions` with a `cwd`, a `model` (the model ref,
+   §7.1), and a `reasoning_effort` (all required).
    A row is inserted into SQLite and the session is loaded into memory.
    Status `idle`.
 2. **Running** when an agentic loop is active (after a message/retry/compact).
@@ -271,13 +288,31 @@ Base path: `/`. All bodies are JSON. All responses are JSON except the SSE
 endpoint and the static web UI (§7.7). Errors use `4xx`/`5xx` with
 `{ "error": { "code", "message" } }`.
 
-### 7.1 Server / models
+### 7.1 Server / providers
 
-| Method | Path            | Description |
-|--------|-----------------|-------------|
-| `GET`  | `/health`       | Liveness probe → `{ "ok": true, "sessions": <n> }` |
-| `GET`  | `/models`       | Proxy `GET /v1/models` to the LLM (analog of `/models` command) |
-| `GET`  | `/config`       | Read-only effective server config (base_url, home, timeout_ms, host, port) |
+| Method | Path                        | Description |
+|--------|-----------------------------|-------------|
+| `GET`  | `/health`                   | Liveness probe → `{ "ok": true, "sessions": <n> }` |
+| `GET`  | `/providers`                | List LLM providers as `{ "data": <masked row[]> }` — each row `{ id, base_url, has_key, created_at }` (the API key never comes back, see below) |
+| `POST` | `/providers`                | Create a provider: `{ "name", "base_url", "api_key"? }` → `201` + the masked row. The `name` **is** the provider `id`: letters/digits/underscore only (`400` otherwise, and `400` when it already exists). `base_url` is required (trailing slashes stripped); `api_key` optional (a string sets it) |
+| `GET`  | `/providers/:id/models`     | Proxy the provider endpoint's `GET /v1/models` — the model picker's source (`404` if the provider is unknown) |
+| `PUT`  | `/providers/:id`            | Partial update: `base_url` and/or `api_key` (a string sets the key, `null`/`""` clears it, absent keeps it). The `id` is immutable — renaming a provider would rewrite every session's model ref |
+| `DELETE`| `/providers/:id`            | Plain delete → `204`. Sessions keep their model refs, which simply stop resolving (a create/send on one `404`s until the user re-picks a model) |
+| `GET`  | `/config`                   | Read-only effective server config (home, timeout_ms, host, port) |
+
+**Model refs.** A session pins its model as one string — the ref
+`"<provider>:<model>"`: the provider `id` names the endpoint, the rest is the
+model id the endpoint receives (split on the **first** `:`, so the model part
+may itself contain one). `server/llm.ts` resolves the ref into the provider
+row right before each request — endpoint + key are looked up per call, so
+provider edits take effect on the next request and there is no per-session
+provider column to keep in sync. On create/send, a malformed ref is
+`400 bad_request` and a ref naming an unknown provider is `404 not_found` —
+checked before the session is created / the busy check.
+
+**API keys are write-only.** They flow in only (the `POST`/`PUT` bodies);
+every response masks them to a `has_key` boolean, so a key never leaves the
+server.
 
 ### 7.2 Sessions
 
@@ -300,7 +335,7 @@ endpoint and the static web UI (§7.7). Errors use `4xx`/`5xx` with
 ```json
 {
   "cwd": "/abs/path/to/project",
-  "model": "llama-3",
+  "model": "default:llama-3",
   "reasoning_effort": "medium",
   "create": false
 }
@@ -309,11 +344,14 @@ endpoint and the static web UI (§7.7). Errors use `4xx`/`5xx` with
 - `cwd` is the session's working directory. It **must** be an absolute path —
   relative paths are rejected with `400` `bad_request`. It is stored and used
   as given.
-- `model` — the LLM model to run (non-empty string). It is stored as the
-  session's **last-used model**: each `POST /sessions/:id/messages` (§7.3)
-  specifies the model for its run and the value is persisted — the web UI
-  pre-fills its model picker from it, and `retry`/`init`/`compact` reuse it.
-  There is no server-side default: the client always says which model to use.
+- `model` — the **model ref** `"<provider>:<model>"` (§7.1) naming the
+  endpoint and the model to run (non-empty string; `400` `bad_request` if
+  malformed, `404` `not_found` if the provider is unknown). It is stored as
+  the session's **last-used model ref**: each `POST /sessions/:id/messages`
+  (§7.3) specifies the ref for its run and the value is persisted — the web
+  UI pre-fills its model picker from it, and `retry`/`init`/`compact` reuse
+  it. There is no server-side default: the client always says which model to
+  use.
 - `reasoning_effort` — **required** non-empty string (the web UI's 4-level
   toggle supplies it; the server passes the value straight through to the LLM
   request — no value validation, the backend is the final arbiter). It is
@@ -324,8 +362,10 @@ endpoint and the static web UI (§7.7). Errors use `4xx`/`5xx` with
   instead of rejected; ignored when the `cwd` already exists.
 - `201` on success, returning the created session (meta + messages).
 - `400` if `cwd`, `model`, or `reasoning_effort` is missing (absent, non-string,
-  or empty), `cwd` is not absolute, or `cwd` exists but is not a directory;
-  `404` `not_found` if `cwd` does not exist (unless `create: true`);
+  or empty), `cwd` is not absolute, `cwd` exists but is not a directory, or
+  `model` is a malformed ref;
+  `404` `not_found` if `cwd` does not exist (unless `create: true`) or the
+  ref names an unknown provider;
   `500` `internal` if creating it fails (e.g. permissions).
 
 `GET /sessions/:id` response:
@@ -334,7 +374,7 @@ endpoint and the static web UI (§7.7). Errors use `4xx`/`5xx` with
 {
   "id": "...",
   "cwd": "/abs/path",
-  "model": "llama-3",
+  "model": "default:llama-3",
   "reasoning_effort": "medium",
   "status": "idle",
   "created_at": "2026-09-02T12:00:00.000Z",
@@ -354,17 +394,18 @@ endpoint and the static web UI (§7.7). Errors use `4xx`/`5xx` with
 |--------|---------------------------------|-------------|
 | `POST` | `/sessions/:id/messages`        | Append a user message and start the agent loop |
 
-Body: `{ "message": "help me fix the tests", "model": "llama-3", "reasoning_effort": "medium" }` or
+Body: `{ "message": "help me fix the tests", "model": "default:llama-3", "reasoning_effort": "medium" }` or
 `{ "message": [{"type":"text","text":"describe this"},{"type":"image_url","image_url":{"url":"data:image/png;base64,…"}}] }`.
 
 - `message` is a **non-empty string** (text-only, the common case) or a
   **non-empty `ContentPart[]`** (multimodal; OpenAI content-parts shape).
   Image data is carried as base64 data-URLs inside the JSON body (no multipart
   upload). The JSON body limit is **25 MB** to accommodate a few capped images.
-- `model` is **required**: the model to run this send on (non-empty string;
-  `400` `bad_request` if missing or empty). It is pinned for the whole run and
-  persisted as the session's last-used model (the value the web UI pre-fills
-  its picker from; `retry`/`init`/`compact` reuse it).
+- `model` is **required**: the model ref `"<provider>:<model>"` (§7.1) to run
+  this send on (non-empty string; `400` `bad_request` if missing or malformed,
+  `404` `not_found` if the provider is unknown). It is pinned for the whole
+  run and persisted as the session's last-used model ref (the value the web
+  UI pre-fills its picker from; `retry`/`init`/`compact` reuse it).
 - `reasoning_effort` is **required** (non-empty string; the server passes the
   value straight through to the LLM request — no value validation). It pins
   the run's value, overwrites the session's last-used one, and is persisted
@@ -374,7 +415,8 @@ Body: `{ "message": "help me fix the tests", "model": "llama-3", "reasoning_effo
   `GET /sessions/:id`.
 - `409 Conflict` if the session is already `running` (client should `stop` first
   or wait).
-- `404` if the session does not exist.
+- `404` if the session does not exist, or the model ref names an unknown
+  provider.
 
 ### 7.4 Session controls
 
@@ -452,8 +494,8 @@ Event types (SSE `event:` field):
 
 | HTTP | `code`            | Meaning |
 |------|-------------------|---------|
-| `400`| `bad_request`     | Malformed body / missing `cwd`, `model`, or `reasoning_effort` |
-| `404`| `not_found`       | Unknown session id / `cwd` missing on create (without `create: true`) |
+| `400`| `bad_request`     | Malformed body / missing `cwd`, `model`, or `reasoning_effort` / malformed model ref |
+| `404`| `not_found`       | Unknown session id / `cwd` missing on create (without `create: true`) / unknown provider (model ref, or a `/providers/:id` route) |
 | `409`| `session_busy`    | Run-starting call while `running` is true |
 | `500`| `internal`        | Unhandled server error (incl. DB errors) |
 | `502`| `llm_unavailable` | The LLM endpoint is unreachable / returns an error |
@@ -495,9 +537,10 @@ loop:
 emit status=idle, done; persist(status)
 ```
 
-- `agent.next()` is one call to the LLM with `model` (plus the session's
-  `reasoning_effort` — the field both vLLM and llama.cpp accept) +
-  `messages` + tool definitions. It
+- `agent.next()` is one call to the LLM: the session's model ref resolved
+  into the provider's endpoint + model id (§7.1), plus the session's
+  `reasoning_effort` (the field both vLLM and llama.cpp accept) + `messages`
+  + tool definitions. It
   appends the assistant message (with any `tool_calls`) before returning, so the
   turn is already in history by the time the loop advances.
 - `acceptAll` = execute every requested tool, append `role=tool` results, and
@@ -599,6 +642,7 @@ get the version bump.
 | 4 | `ALTER TABLE sessions ADD COLUMN title TEXT` — the auto-title column (§5.2) |
 | 5 | `ALTER TABLE sessions ADD COLUMN reasoning_effort TEXT` — the last-used reasoning-effort column (§5.2) |
 | 7 | Backfill NULL `model`/`reasoning_effort` (`default`/`medium`) + `ALTER TABLE sessions ALTER COLUMN … SET NOT NULL` on both columns — requires SQLite 3.53+ (§5.2) |
+| 8 | `providers` table (the LLM endpoints, §7.1); seed a `default` provider at `http://127.0.0.1:8080` (only if the table is empty) and re-point sessions' bare model names to `default:<model>` (§5.2) |
 
 ---
 
@@ -612,13 +656,14 @@ Via CLI flags and/or environment variables, resolved at startup into a
 | `--port` / `PORT`          | `PORT`           | `8790`                   | HTTP listen port |
 | `--host` / `HOST`          | `HOST`           | `127.0.0.1`              | Bind address (localhost default for safety) |
 | `--home` / `CLOWN_HOME`    | `CLOWN_HOME`     | `~/.clown`               | Clown home dir — holds `clown.db` + `skills/`; created if missing |
-| `--base-url` / `CLOWN_API` | `CLOWN_API`      | `http://127.0.0.1:8080`  | LLM OpenAI-compatible base URL |
 | `--timeout` / `CLOWN_TIMEOUT_MS` | `CLOWN_TIMEOUT_MS` | `900000` (15 min)      | Per-LLM-request timeout |
 
 - The home dir is created (with parents) if missing; with the default home
   only, a legacy `~/.clowndb` is migrated in on first run (§10.1).
-- LLM auth (`Authorization` header) is passed through from an optional
-  `CLOWN_API_KEY` env var, sent with every LLM request.
+- There is **no LLM endpoint in the config**: endpoints and API keys live in
+  the DB's `providers` table (§7.1), managed from the web UI's providers
+  modal (write-only — responses show `has_key` only). A fresh install seeds
+  a `default` provider at `http://127.0.0.1:8080`.
 
 ---
 
@@ -719,7 +764,9 @@ Each tool invocation receives a `ToolContext`:
 - **DB isolation**: the SQLite file defaults to `~/.clown/clown.db` (user-scoped).
   No cross-user access by default; `0600` on the file is recommended.
 - No auth by design (single-user, local tool).
-- LLM key never logged; request bodies are not logged by default.
+- LLM API keys are **write-only** (SPEC §7.1): stored in the DB, masked to
+  `has_key` in every response, never logged; request bodies are not logged
+  by default.
 
 ---
 

@@ -54,7 +54,9 @@ primary interface — the UI is just one client of it.
   `webui/vendor/bundle.js`, served at `/vendor/bundle.js`). Holds **only**
   the stateful `App`
   root component and its mount: all state and side effects live here as
-  `useState`/`useEffect`/`useRef` (`preact/hooks`) — the config/models boot, the
+  `useState`/`useEffect`/`useRef` (`preact/hooks`) — the config/providers boot,
+  the model-ref state (the `<provider>:<model>` the next send runs on,
+  pre-filled from the open session's pin), the providers-modal state, the
   10s session poll, theme, the SSE subscription (via `openSessionEvents`), the
   client-side hash routing (see **Deep links**), and the send/stop/undo/delete
   handlers plus the composer `/cmd` dispatch (`runCommand`) — then it composes
@@ -75,16 +77,20 @@ primary interface — the UI is just one client of it.
   item select close it; items may be `danger` and/or carry a `rule`
   separator). A class token lives with the component that uses it.
 - **`webui/api.ts`** — all client → server traffic, kept apart from the
-  components (no DOM, no Preact, no JSX): the JSON `api()`/`post()` REST helpers
-  and `openSessionEvents(id, handlers)`, which opens the per-session SSE
+  components (no DOM, no Preact, no JSX): the JSON REST helpers (config,
+  sessions + controls, the providers CRUD + per-provider model list) and
+  `openSessionEvents(id, handlers)`, which opens the per-session SSE
   `EventSource`, fans its events out to a `{message, remove, history, status,
   done, error}` handler map (each `data` JSON-parsed), swallows connection failures,
   and returns a `close()` used as the effect cleanup.
 - **`webui/Header.tsx`** — the **unified top bar**: sidebar toggle, brand, the
-  session status badge + live summary (or the live config summary when no
-  session is open), a **model picker button** (`ModelSelect`: a select-styled
-  button that opens a modal with the model list + a reasoning-effort toggle;
-  client-side, picks the model for the next send — see **Header**), a `⋮`
+  session status badge + live summary (or the live home-dir summary when no
+  session is open), a **providers button** (a plug icon — opens the LLM
+  providers management modal, `webui/Providers.tsx`), a **model picker button**
+  (`ModelSelect`: a two-line select-styled button that opens a modal with a
+  provider switcher, a model filter, the model list, and a reasoning-effort
+  toggle; client-side, picks the provider + model for the next send — see
+  **Header**), a `⋮`
   dropdown holding
   the session-level actions (see **Header** under Features), a `×`
   close-session button, and the theme toggle. All of this shares one row, so it
@@ -92,8 +98,8 @@ primary interface — the UI is just one client of it.
 - **`webui/Sidebar.tsx`** — `Sidebar` + `SessionList`/`SessionItem`: the
   project-grouped session list (each project group is individually
   collapsible — see **Sidebar** under Features) and the new-session form (a
-  `cwd` input + a "new session" button; the model is picked in the header's
-  model picker).
+  `cwd` input + a "new session" button; the provider + model is picked in the
+  header's model picker).
 - **`webui/Message.tsx`** — `Messages` + `Message` (and the `Pre` leaf): the flat
   transcript, roles distinguished by colour/weight/tint, plus the `Working`
   indicator (three staggered-bouncing dim dots, optionally labelling the
@@ -159,17 +165,30 @@ primary interface — the UI is just one client of it.
   `Messages`, and `InputBar` (or a "select a session" placeholder when none is
   selected). The session status/actions no longer live here — they moved into
   the unified `Header`.
+- **`webui/Providers.tsx`** — the **LLM providers modal** (opened by the
+  header's plug button; see **Providers** under Features): a card per
+  provider (its `id` — which *is* its name and immutable, `base_url` in mono,
+  `api key set` / `no api key`) with **test** (fetches the endpoint's model
+  list — bolt icon), **edit** (inline form; the name field is disabled), and
+  **delete** (a `confirm()` counting the sessions whose pinned model ref
+  names the provider) actions, plus an **add provider** slot (a `ProviderForm`
+  whose name is validated against the same letters/digits/underscore rule as
+  `server/providers.ts`, and whose `api_key` password field is sent only when
+  a new key is typed — write-only). Every mutation refetches the list.
 - **`webui/util.ts`** — a small module of pure, dependency-free helpers
   (`baseName`, `sessionTitle`, `contentText`, `firstLine`, `SLASH_COMMANDS`,
-  `fmtTokens`, `parseCommand`, `modelId`, `isVisionModel`, `reasoningText`,
-  `timeAgo`, `vscodeUri`, `normalizeArgs`, `parseArgs`, `parseTodos`,
-  `todoSummary`, `extractTodos`), exported
+  `fmtTokens`, `parseCommand`, `modelId`, `parseModelRef`, `isVisionModel`,
+  `reasoningText`, `timeAgo`, `vscodeUri`, `normalizeArgs`, `parseArgs`,
+  `parseTodos`, `todoSummary`, `extractTodos`), exported
   by name and pulled in with `import { … } from './util'`. `SLASH_COMMANDS` is
   the composer's command table (`{ name, hint }` — the palette rows + the
   action-bar hints); `fmtTokens(n)` compacts the session's token count for the
   header (`1234` → `1.2k`, `2048000` → `2m`). `parseCommand(text)`
   parses a composer `/cmd [arg]` line (returns `null` for a plain message),
-  `modelId(m)` normalises a `/models` entry to a plain id, and `isVisionModel(m)`
+  `modelId(m)` normalises a model-list entry to a plain id,
+  `parseModelRef(ref)` splits a session's model ref `"<provider>:<model>"`
+  into its parts (`null` when it is not exactly two `:`-separated parts),
+  and `isVisionModel(m)`
   decides whether an entry accepts image input — honours
   `architecture.input_modalities` when the provider exposes it (llama.cpp),
   otherwise assumes vision-capable. `reasoningText(m)`
@@ -226,7 +245,7 @@ primary interface — the UI is just one client of it.
   sidebar stays folded the way you left it across reloads; and selecting a
   session auto-unfolds its group, so the open session is always visible.
   New-session form (a `cwd` input + a "new session" button — the
-  model is chosen in the header's model picker, see **Header**) →
+  provider + model is chosen in the header's model picker, see **Header**) →
   `POST /sessions`; when the `cwd` does not exist the server answers `404`
   and the UI asks "folder … does not exist — create it?" — a yes retries
   the create with `create: true` (the server creates the directory
@@ -252,10 +271,11 @@ primary interface — the UI is just one client of it.
   a session is open) + a compact **token readout** (`126 tok`, `18.4k tok` —
   the session's `total_tokens`, hidden at 0, live-updated by the SSE `done`
   event) + a **`×` close-session button** (deselects the session — back to the
-  welcome state; see **Deep links**) or the **config** summary
-  (`base_url · db file`, when none is), then the **model picker**
+  welcome state; see **Deep links**) or the **home-dir** summary
+  (`home: <dir>`, when none is), then the **providers** button (a plug icon —
+  opens the LLM providers modal, see **Providers**), the **model picker**
   (`ModelSelect`), then the theme toggle. When a session is open, a `⋮` button
-  (between the summary and the model picker) opens a dropdown of the
+  (between the model picker and the theme toggle) opens a dropdown of the
   **session-level** actions only — `open in vscode`, `archive` (which flips to
   `unarchive` when the open session is archived), and `delete` last,
   separated by a rule. Conversation manipulation (`retry`, `retry-turn`,
@@ -265,13 +285,18 @@ primary interface — the UI is just one client of it.
   `vscode://file/` URI handler via `window.open` (the browser shows its
   external-app prompt; VS Code must be the `vscode://` protocol handler).
 - **`webui/ModelSelect.tsx`** — the header's **model picker**: a
-  select-styled button (model name + a dim effort suffix + chevron) that
-  opens a `Modal` with the model list (radio-style rows, `✓` on the current
-  one — a pick applies and closes; an **eye badge** marks the rows that accept
-  image input, driven by the same `visionModels` set that gates the composer's
-  attachment affordance) and a 4-way **reasoning-effort** segmented
+  two-line select-styled button (line 1: the model part of the pinned ref —
+  or `pick a model` when empty; line 2, dim: the provider id, only when more
+  than one provider exists, and the reasoning effort, joined by `·`) that
+  opens a `Modal` with — when more than one provider exists — a row of
+  **provider tabs**, a **model filter** input, the model list of the browsed
+  provider (radio-style rows, `✓` on the current ref — a pick applies the
+  full `<provider>:<model>` ref and closes; an **eye badge** marks the rows
+  that accept image input, driven by the same per-provider vision set that
+  gates the composer's attachment affordance), and a 4-way
+  **reasoning-effort** segmented
   toggle (Low / Medium / High / XHigh — applied in place so both can be set
-  in one open). Pure client state, like the model: both values ride in the
+  in one open). Pure client state, like the ref: both values ride in the
   body of every `POST …/messages` / `POST /sessions` and are pre-filled from
   the open session's last-used values (see **Header**).
   Archiving hides the session from the default sidebar list (see **Sidebar**);
@@ -281,28 +306,49 @@ primary interface — the UI is just one client of it.
   on Escape, or when the selected session changes.
 
   The **model picker** (`ModelSelect`) is pure client state — it picks the
-  model *and* the **reasoning effort** for the *next* send. The trigger looks
-  like a `<select>` (current model + a dim effort suffix + chevron) but opens
+  *model ref* (provider + model) *and* the **reasoning effort** for the
+  *next* send. The trigger looks
+  like a `<select>` (current model + a dim provider · effort suffix +
+  chevron) but opens
   a **modal** (a centered card over a dimmed backdrop, closing on Escape or
-  a backdrop tap) instead of a native dropdown. The modal has two parts:
-  the **model list** (populated from `GET /models`; there is no "default"
-  option — the server has no default model of its own; a row click selects
-  that model and closes the modal) and a **reasoning-effort** segmented
+  a backdrop tap) instead of a native dropdown. The modal has three parts:
+  **provider tabs** (only when more than one provider exists — switching a
+  tab loads that provider's model list), a **filter** box, and the
+  **model list** (populated from `GET /providers/:id/models` for the browsed
+  provider; there is no "default" option — the server has no default model of
+  its own; a row click selects that model as the full `<provider>:<model>`
+  ref and closes the modal; a failed fetch shows the error inline with a
+  **retry** link) and a **reasoning-effort** segmented
   toggle with the four levels the backend accepts — `low` / `medium` /
   `high` / `xhigh` (the `reasoning_effort` field both vLLM and llama.cpp take
   alongside the model in the chat-completions body; a toggle applies in
   place without closing, so both values can be set in one open).
-  Whenever the model list is non-empty it **always points at a real model**:
-  pre-filled from the open session's **last-used model** (and last-used
-  effort, defaulting to `medium`) on `select()` (the values the server
-  persisted from the previous send), and when that value has no matching row
-  (stale — removed from the backend) or nothing is selected yet, it falls
-  back to the **first model in the list**. Both values ride in the body of
-  every `POST …/messages` and `POST /sessions` (both required fields) — the
-  server pins both for the whole run and persists them as the session's
-  last-used values.
-  Only when `/models` is empty (LLM unreachable) can the picker be valueless
+  On `select()` the ref is pre-filled from the open session's
+  **pinned ref** (and last-used effort, defaulting to `medium`) — the values
+  the server persisted from the previous send — and an *empty* ref takes the
+  first provider's first model once a list loads. A set ref — even a stale
+  one (a deleted provider, or a model no longer listed) — is the truth for
+  what the session runs and is never rewritten: the server rejects the next
+  send on it (`404`) until the user re-picks a model.
+  Only when no models can load at all (no providers, or the endpoint
+  unreachable) can the picker be valueless
   — creating a session and sending then flash "no models available".
+- **Providers (LLM endpoints)** — the header's **plug button** opens the
+  **LLM providers modal** (`webui/Providers.tsx`), the management surface for
+  the server's `providers` table (SPEC §7.1). A card per provider shows its
+  `id` — which *is* its name, and immutable — its `base_url` (mono, truncated
+  with a tooltip), and `api key set` / `no api key`; three icon actions:
+  **test** (fetches the endpoint's model list and shows its count — or the
+  error), **edit** (an inline form; the name field is disabled — renaming
+  would rewrite every session's model ref — and the `api_key` password field
+  shows `•••••••• (keep current)` and is sent only when a new key is typed),
+  and **delete** (a `confirm()` that counts the sessions whose pinned ref
+  names the provider and warns their pinned model stops resolving until
+  re-picked). An **add provider** slot at the bottom takes a name (validated
+  client-side against the server's letters/digits/underscore rule), a base
+  URL, and an optional key. Every mutation refetches the list. API keys are
+  **write-only** — they are never displayed, only the `has_key` flag (SPEC
+  §7.1).
 - **Sidebar toggle (responsive)** — the `☰` button shows/hides the sidebar.
   The initial state follows the viewport: **open** at ≥ 768px, **collapsed**
   below it (auto-collapsed on mobile). At ≥ 768px the sidebar is an in-flow
@@ -405,11 +451,13 @@ primary interface — the UI is just one client of it.
   remove (×) button — always visible below `md` (touch never fires `:hover`),
   hover-revealed on desktop. On send, images are sent as OpenAI `ContentPart[]`
   (`{type:"image_url", image_url:{url:"data:…"}}`) alongside the text part.
-  **Vision gating**: on boot, the UI builds a `visionModels` set from
-  `GET /models` via `isVisionModel()` (`webui/util.ts`). Only an entry that
+  **Vision gating**: the UI builds a per-provider vision set from
+  `GET /providers/:id/models` for the pinned ref's provider, via
+  `isVisionModel()` (`webui/util.ts`). Only an entry that
   **explicitly declares modalities** (llama.cpp's `architecture.input_modalities`)
   can be marked non-vision; providers with no such field (e.g. vLLM) — and
-  models not present in the `/models` list at all — are assumed vision-capable.
+  models not present in the provider's model list at all — are assumed
+  vision-capable.
   The entire image affordance (picker, paste handler, drop zone, thumbnail strip)
   is hidden when the current session's model is known to be non-vision. The
   transcript renders `image_url` parts as inline `<img>` thumbnails in user
@@ -477,7 +525,8 @@ primary interface — the UI is just one client of it.
     start right away; the source stays open in the sidebar), and `/help`
     (client-side only — prints the command list).
   - **Send/stop** — the composer's send button (`POST …/messages`, with the
-    model picker's value as the `model` body field and the picked reasoning
+    model picker's ref (`<provider>:<model>`) as the `model` body field and
+    the picked reasoning
     effort as the `reasoning_effort` field — both required — see
     **Header**) and the running state's `stop`. All control endpoints are
     from SPEC §7.4.

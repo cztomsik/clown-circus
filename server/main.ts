@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.ts';
 import { db } from './db.ts';
+import { providers } from './providers.ts';
 import { seedBuiltinSkills } from './skills.ts';
 import { killAllChildren } from './tools.ts';
 import { SessionManager } from './manager.ts';
@@ -23,7 +24,7 @@ const main = () => {
   const app = buildApp({ manager });
 
   const server = app.listen(config.port, config.host, () => {
-    log(`home: ${config.home} | llm: ${config.baseUrl}`);
+    log(`home: ${config.home} | providers: ${providers.list().map((p) => p.id).join(', ') || '(none)'}`);
     log(`sessions: ${manager.sessions.size}`);
     log(`clown-circus listening on http://${config.host}:${config.port}`);
   });

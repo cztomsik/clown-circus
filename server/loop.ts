@@ -1,4 +1,4 @@
-import { llm, LlmError } from './llm.ts';
+import { createCompletion, LlmError } from './llm.ts';
 import { tools, toolSchemas } from './tools.ts';
 import { config } from './config.ts';
 import { logErr } from './util.ts';
@@ -93,7 +93,7 @@ export class Loop {
     const messages = session.messages;
     let attempts = 2; // initial attempt + 1 auto-retry
     while (attempts-- > 0) {
-      const { message, usage } = await llm.chat({
+      const { message, usage } = await createCompletion({
         model: session.row.model,
         messages,
         tools: toolSchemas,

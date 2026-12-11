@@ -52,6 +52,14 @@ export const fmtTokens = (n) => {
 // Normalise a /models entry ({id} | {name} | "id") to a plain id string.
 export const modelId = (m) => m?.id ?? m?.name ?? m;
 
+// A session's model ref "<provider>:<model>" → { provider, model }, or null
+// when it is not exactly two ':'-separated parts.
+export const parseModelRef = (ref: string) => {
+  const parts = ref.split(':');
+  if (parts.length !== 2) return null;
+  return { provider: parts[0], model: parts[1] };
+};
+
 // Whether a /models entry accepts image input. Only llama.cpp exposes
 // modalities (architecture.input_modalities) — honour them; providers
 // without the field (e.g. vLLM) are assumed vision-capable (most recent

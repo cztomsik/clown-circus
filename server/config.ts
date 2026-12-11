@@ -49,11 +49,9 @@ const loadConfig = (argv = process.argv) => {
     host: str(f.host, env.HOST ?? '127.0.0.1'),
     home,
     dbFile,
-    baseUrl: str(f['base-url'], env.CLOWN_API ?? 'http://127.0.0.1:8080').replace(/\/+$/, ''),
-    apiKey: env.CLOWN_API_KEY ?? null,
     timeoutMs: num(f.timeout, env.CLOWN_TIMEOUT_MS ?? 900000),
   };
-  log(`config: ${JSON.stringify({ ...cfg, apiKey: cfg.apiKey ? '***' : null })}`);
+  log(`config: ${JSON.stringify(cfg)}`);
   return cfg;
 };
 

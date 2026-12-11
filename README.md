@@ -12,7 +12,7 @@ database, so state survives restarts.
 - **Target runtime**: Node.js 26.x, TypeScript (`.ts`, ESM). The server has no build step (Node strips the types at runtime).
 - **Storage**: the builtin `node:sqlite` module. No external DB server.
 - **Dependencies**: `express` for the server; the web UI's browser libraries (`preact`, `marked`, `dompurify`) — esbuild inlines them all into `webui/vendor/bundle.js` at build time, so the UI works offline (no CDN). `esbuild` + `@tailwindcss/cli` are dev-only, run once by `npm run build`.
-- **LLM**: any OpenAI-compatible `/v1/chat/completions` endpoint (llama.cpp by default).
+- **LLM**: any number of OpenAI-compatible `/v1/chat/completions` endpoints (llama.cpp, vLLM, OpenRouter, …), kept in a `providers` table in the DB and managed from the web UI.
 
 See [`SPEC.md`](SPEC.md) for the full specification and [`WEB_UI.md`](WEB_UI.md) for the web UI.
 
@@ -28,15 +28,16 @@ npm run build            # one-shot web UI assets → webui/vendor/
 npm start                # -> http://127.0.0.1:8790
 ```
 
-Point it at your LLM (defaults to `http://127.0.0.1:8080`):
-
-```bash
-CLOWN_API=http://127.0.0.1:8080 npm start
-```
+A fresh install seeds a `default` LLM provider at `http://127.0.0.1:8080`
+(the local llama.cpp/vLLM default — if yours is elsewhere, re-point it once
+in the UI). Endpoints live in the DB from then on: manage them with the
+**plug button** in the web UI header (add/edit/delete, per-provider
+connection test) — several llama.cpp / vLLM / OpenRouter instances can
+coexist.
 
 Then open <http://127.0.0.1:8790> in your browser: create a session rooted at
-a project directory (picking a model), send messages, and watch the agent run
-live — slash commands, todos panel, and session actions and all.
+a project directory (picking a provider + model), send messages, and watch the
+agent run live — slash commands, todos panel, and session actions and all.
 
 ---
 
@@ -49,10 +50,10 @@ CLI flags take precedence over environment variables, which take precedence over
 | `--port` / `PORT` | `PORT` | `8790` | HTTP listen port |
 | `--host` / `HOST` | `HOST` | `127.0.0.1` | Bind address (localhost by default) |
 | `--home` / `CLOWN_HOME` | `CLOWN_HOME` | `~/.clown` | Clown home dir: `clown.db` + `skills/` (created if missing) |
-| `--base-url` / `CLOWN_API` | `CLOWN_API` | `http://127.0.0.1:8080` | LLM OpenAI-compatible base URL |
 | `--timeout` / `CLOWN_TIMEOUT_MS` | `CLOWN_TIMEOUT_MS` | `900000` | Per-LLM-request timeout (ms) |
 
-`CLOWN_API_KEY` (env, optional) is sent as a Bearer token on every LLM request.
+There is no LLM endpoint in the config: endpoints + keys are managed in the
+web UI's providers modal (write-only: the API masks them to `has_key`).
 
 ---
 
@@ -73,8 +74,9 @@ A single SQLite **file** `clown.db` in the clown home dir (default `~/.clown`;
 override the home with `--home`/`CLOWN_HOME`; a legacy `~/.clowndb` is migrated
 in on the first run). The DB is the
 system of record: each appended message is one `messages` row written the moment it exists,
-and the `sessions` row is upserted on every other transition (create, status change, error,
-delete). On startup all sessions are loaded into memory; any session persisted
+the `sessions` row is upserted on every other transition (create, status change, error,
+delete), and the LLM endpoints + keys live in the `providers` table (managed in the UI).
+On startup all sessions are loaded into memory; any session persisted
 as `running`/`stopped` (killed mid-run) is reset to `idle`.
 
 Each message is one `messages` table row (`data` = the internal conversation
@@ -111,4 +113,4 @@ the system prompt so the model can route to them.
 
 - Binds to `127.0.0.1` by default; single-user local tool (no auth).
 - No path sandbox: file/shell tools can reach any path the server process can. The trust boundary is the local user plus the `127.0.0.1` bind.
-- The LLM key is never logged; request bodies are not logged.
+- LLM API keys are write-only (responses carry `has_key`, never the key) and are never logged; request bodies are not logged.

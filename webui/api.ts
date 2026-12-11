@@ -17,16 +17,20 @@ const request = async (path: string, opts: RequestInit = {}) => {
   return r.status === 204 ? null : r.json();
 };
 const get = (path: string) => request(path);
-const post = (path: string, body?: unknown) =>
-  request(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+const post = (path: string, body?: unknown) => request(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+const put = (path: string, body: unknown) => request(path, { method: 'PUT', body: JSON.stringify(body) });
 const del = (path: string) => request(path, { method: 'DELETE' });
 
 export const api = {
   config: {
     get: () => get('/config'),
   },
-  models: {
-    list: async () => (await get('/models')).data,
+  providers: {
+    list: async () => (await get('/providers')).data,
+    create: (args: { name: string; base_url: string; api_key?: string }) => post('/providers', args),
+    update: (id: string, args: { base_url?: string; api_key?: string | null }) => put(`/providers/${id}`, args),
+    remove: (id: string) => del(`/providers/${id}`),
+    models: async (id: string) => (await get(`/providers/${id}/models`)).data,
   },
   sessions: {
     list: ({ includeArchived }: { includeArchived?: boolean } = {}) =>

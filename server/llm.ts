@@ -8,7 +8,7 @@
 // own timeoutMs (-> LlmError 'timeout') or a user stop (-> 'aborted') can end
 // a request.
 
-import { config } from './config.ts';
+import { providers } from './providers.ts';
 import { log, logWarn } from './util.ts';
 
 // Disables undici's 300s headers/body timeouts on the builtin global
@@ -31,6 +31,7 @@ const patchGlobalDispatcher = () => {
   d[kOptions].headersTimeout = 0; // 0 = disabled; applied to clients created afterwards
   d[kOptions].bodyTimeout = 0;
 };
+patchGlobalDispatcher(); // before the first real fetch
 
 export class LlmError extends Error {
   kind: string; // 'aborted' | 'timeout' | 'unavailable' | 'http'
@@ -40,84 +41,89 @@ export class LlmError extends Error {
   }
 }
 
-const createLlm = () => {
-  patchGlobalDispatcher();
-
-  const headers = () => {
-    const h: Record<string, string> = { 'content-type': 'application/json' };
-    if (config.apiKey) h.authorization = `Bearer ${config.apiKey}`;
-    return h;
-  };
-
-  // One chat completion. Returns { message, usage }.
-  // `signal` is the session's stop signal; aborting it raises LlmError('aborted')
-  // (a clean stop, not an error). Timeouts/network/HTTP errors raise LlmError.
-  const chat = async ({ model, messages, tools, maxCompletionTokens, timeoutMs, signal, reasoningEffort }) => {
-    if (signal?.aborted) throw new LlmError('aborted');
-    const ctrl = new AbortController();
-    const onStop = () => ctrl.abort('stop');
-    signal?.addEventListener('abort', onStop);
-    const timer = setTimeout(() => ctrl.abort('timeout'), timeoutMs);
-
-    // Stored messages carry `id` (their rowid — the key the `remove` SSE
-    // event filters on); it is not part of the OpenAI message shape, so strip
-    // it at this boundary.
-    const body: Record<string, any> = {
-      model,
-      messages: messages.map(({ id, ...m }) => m),
-      max_completion_tokens: maxCompletionTokens,
-    };
-    if (tools?.length) body.tools = tools;
-    body.reasoning_effort = reasoningEffort;
-
-    let res;
-    try {
-      res = await fetch(`${config.baseUrl}/v1/chat/completions`, {
-        method: 'POST',
-        headers: headers(),
-        body: JSON.stringify(body),
-        signal: ctrl.signal,
-      });
-    } catch (err) {
-      if (ctrl.signal.aborted) throw new LlmError(ctrl.signal.reason === 'timeout' ? 'timeout' : 'aborted');
-      // undici wraps socket errors in a TypeError; surface the real one.
-      throw new LlmError('unavailable', err.cause?.message ?? err.message);
-    } finally {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', onStop);
-    }
-
-    if (!res.ok) throw new LlmError('http', `LLM responded ${res.status}: ${(await res.text()).slice(0, 500)}`);
-
-    let data;
-    try {
-      data = await res.json();
-    } catch (err) {
-      throw new LlmError('http', `LLM returned invalid JSON: ${err.message}`);
-    }
-    const choice = data.choices?.[0];
-    if (!choice) throw new LlmError('http', 'LLM returned no choices');
-    const usage = data.usage ?? {};
-    log(`[llm] completion model=${model} total_tokens=${usage.total_tokens ?? 'n/a'}`);
-    return { message: choice.message, usage };
-  };
-
-  const listModels = async (timeoutMs = 10000) => {
-    const ctrl = AbortSignal.timeout(timeoutMs);
-    try {
-      const res = await fetch(`${config.baseUrl}/v1/models`, { headers: headers(), signal: ctrl });
-      if (!res.ok) throw new LlmError('http', `LLM responded ${res.status}`);
-      const data = await res.json();
-      return data.data ?? [];
-    } catch (err) {
-      if (err instanceof LlmError) throw err;
-      throw new LlmError('unavailable', err.cause?.message ?? err.message);
-    }
-  };
-
-  return { chat, listModels };
+const headers = (apiKey) => {
+  const h: Record<string, string> = { 'content-type': 'application/json' };
+  if (apiKey) h.authorization = `Bearer ${apiKey}`;
+  return h;
 };
 
-// One client for the whole process — created at import time (this is what
-// patches the global fetch dispatcher).
-export const llm = createLlm();
+// The session's model ref `<provider>:<model>` → { provider, model }.
+// Splits on the FIRST colon — provider ids can't contain ':', model part may.
+// A bad or dangling ref throws a plain Error the run surfaces as last_error.
+const resolveRef = (ref) => {
+  if (!ref) throw new Error('no model pinned — pick one in the model picker');
+  const sep = ref.indexOf(':');
+  if (sep < 1 || sep === ref.length - 1)
+    throw new Error(`model "${ref}" is not a "<provider>:<model>" reference — pick one in the model picker`);
+  const id = ref.slice(0, sep);
+  const provider = providers.find(id);
+  if (!provider) throw new Error(`model "${ref}" names unknown provider "${id}" — pick a model`);
+  return { provider, model: ref.slice(sep + 1) };
+};
+
+// One chat completion. Stateless over a provider row — endpoint + key are
+// looked up per call, so provider edits take effect on the next request.
+// Aborting `signal` raises LlmError('aborted') (a clean stop, not an error).
+export const createCompletion = async ({ model, messages, tools, maxCompletionTokens, timeoutMs, signal, reasoningEffort }) => {
+  if (signal?.aborted) throw new LlmError('aborted');
+  const { provider, model: modelId } = resolveRef(model);
+  const ctrl = new AbortController();
+  const onStop = () => ctrl.abort('stop');
+  signal?.addEventListener('abort', onStop);
+  const timer = setTimeout(() => ctrl.abort('timeout'), timeoutMs);
+
+  // Stored messages carry `id` (their rowid — the key the `remove` SSE
+  // event filters on); it is not part of the OpenAI message shape, so strip
+  // it at this boundary.
+  const body: Record<string, any> = {
+    model: modelId,
+    messages: messages.map(({ id, ...m }) => m),
+    max_completion_tokens: maxCompletionTokens,
+  };
+  if (tools?.length) body.tools = tools;
+  body.reasoning_effort = reasoningEffort;
+
+  let res;
+  try {
+    res = await fetch(`${provider.base_url}/v1/chat/completions`, {
+      method: 'POST',
+      headers: headers(provider.api_key),
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+  } catch (err) {
+    if (ctrl.signal.aborted) throw new LlmError(ctrl.signal.reason === 'timeout' ? 'timeout' : 'aborted');
+    // undici wraps socket errors in a TypeError; surface the real one.
+    throw new LlmError('unavailable', err.cause?.message ?? err.message);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onStop);
+  }
+
+  if (!res.ok) throw new LlmError('http', `LLM responded ${res.status}: ${(await res.text()).slice(0, 500)}`);
+
+  let data;
+  try {
+    data = await res.json();
+  } catch (err) {
+    throw new LlmError('http', `LLM returned invalid JSON: ${err.message}`);
+  }
+  const choice = data.choices?.[0];
+  if (!choice) throw new LlmError('http', 'LLM returned no choices');
+  const usage = data.usage ?? {};
+  log(`[llm] completion provider=${provider.id} model=${modelId} total_tokens=${usage.total_tokens ?? 'n/a'}`);
+  return { message: choice.message, usage };
+};
+
+export const listModels = async (provider, timeoutMs = 10000) => {
+  const ctrl = AbortSignal.timeout(timeoutMs);
+  try {
+    const res = await fetch(`${provider.base_url}/v1/models`, { headers: headers(provider.api_key), signal: ctrl });
+    if (!res.ok) throw new LlmError('http', `LLM responded ${res.status}`);
+    const data = await res.json();
+    return data.data ?? [];
+  } catch (err) {
+    if (err instanceof LlmError) throw err;
+    throw new LlmError('unavailable', err.cause?.message ?? err.message);
+  }
+};

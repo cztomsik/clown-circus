@@ -211,10 +211,7 @@ export class Session {
     this.append({ role: 'user', content: text });
   }
 
-  // Append a user message and start the loop (fire-and-forget; 202). Pins
-  // model + reasoningEffort for the whole run, persisted as the "last used"
-  // pair the UI pre-fills and retry/init/compact reuse. Callers always supply
-  // both (HTTP routes 400 otherwise).
+  // Append a user message and start the loop (fire-and-forget; 202).
   send(text, model, reasoningEffort) {
     this.assertIdle();
     this.row.model = model;

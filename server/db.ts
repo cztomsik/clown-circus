@@ -3,7 +3,18 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { config } from './config.ts';
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
+
+// Providers table (LLM endpoints). The id IS the name — immutable, since it
+// is part of the model refs; `api_key` is write-only (providers.ts masks it).
+const PROVIDERS_DDL = `
+    CREATE TABLE IF NOT EXISTS providers (
+      id         TEXT PRIMARY KEY,
+      base_url   TEXT NOT NULL,
+      api_key    TEXT,
+      created_at TEXT NOT NULL
+    );
+`;
 
 const openDb = (dbFile) => {
   mkdirSync(dirname(dbFile), { recursive: true });
@@ -12,6 +23,7 @@ const openDb = (dbFile) => {
   db.exec('PRAGMA journal_mode = DELETE;'); // keep a single self-contained file
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(`
+    ${PROVIDERS_DDL}
     CREATE TABLE IF NOT EXISTS sessions (
       id            TEXT PRIMARY KEY,
       cwd           TEXT NOT NULL,
@@ -86,7 +98,31 @@ const openDb = (dbFile) => {
       }
     }
   }
+  // v8: model refs — `model` now stores "<provider>:<model>". Seeds the
+  // `default` provider only if the providers table is empty (one-time; a
+  // later wipe stays wiped) and re-points bare model names to
+  // `default:<model>` (names already containing ':' are left alone).
+  // Installs running their LLM elsewhere just re-point `default` in the web
+  // UI — the sessions' refs only name `default`, so they follow.
+  if (v < 8) {
+    const seeded = db.prepare('SELECT 1 FROM providers LIMIT 1').get();
+    if (!seeded)
+      db.prepare('INSERT INTO providers (id, base_url, api_key, created_at) VALUES (?, ?, ?, ?)')
+        .run('default', 'http://127.0.0.1:8080', null, new Date().toISOString());
+    db.exec(`UPDATE sessions SET model = 'default:' || model WHERE model NOT LIKE '%:%'`);
+  }
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
+
+  // Provider rows — includes `api_key` (providers.ts masks it out of responses).
+  const providerAll = () => db.prepare('SELECT * FROM providers').all();
+
+  // Upsert by id (create + partial update share one write).
+  const providerReplace = (p) =>
+    db.prepare(`INSERT INTO providers (id, base_url, api_key, created_at) VALUES (?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET base_url = excluded.base_url, api_key = excluded.api_key`)
+      .run(p.id, p.base_url, p.api_key, p.created_at);
+
+  const providerDelete = (id) => db.prepare('DELETE FROM providers WHERE id = ?').run(id);
 
   const upsertSession = (r) =>
     db
@@ -123,7 +159,8 @@ const openDb = (dbFile) => {
   // Message rows go with the session (ON DELETE CASCADE, foreign_keys ON).
   const deleteSession = (id) => db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
 
-  return { close: () => db.close(), upsertSession, allSessions, allMessages, insertMessage, deleteMessages, updateMessage, deleteSession };
+  return { close: () => db.close(), upsertSession, allSessions, allMessages, insertMessage, deleteMessages, updateMessage, deleteSession,
+           providerAll, providerReplace, providerDelete };
 };
 
 export const db = openDb(config.dbFile);

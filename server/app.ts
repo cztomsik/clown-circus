@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, statSync } from 'node:fs';
 import { HttpError, mapError } from './errors.ts';
 import { config } from './config.ts';
-import { llm } from './llm.ts';
+import { listModels } from './llm.ts';
+import { providers } from './providers.ts';
 
 const HEARTBEAT_MS = 15000;
 const WEBUI_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'webui');
@@ -30,27 +31,45 @@ export const buildApp = ({ manager }) => {
   const sseFrame = (res, rec) =>
     sseWrite(res, `id: ${rec.seq}\nevent: ${rec.event}\ndata: ${JSON.stringify(rec.data)}\n\n`);
 
-  // --- 7.1 Server / models --------------------------------------------------
+  // --- 7.1 Server / providers ------------------------------------------------
   app.get('/health', (req, res) => res.json({ ok: true, sessions: manager.sessions.size }));
 
   app.get('/config', (req, res) =>
     res.json({
-      base_url: config.baseUrl,
       home: config.home,
       timeout_ms: config.timeoutMs,
       host: config.host,
       port: config.port,
     }));
 
-  app.get('/models', async (req, res) => {
-    res.json({ data: await llm.listModels() });
+  // LLM providers (OpenAI-compatible endpoints) stored in the DB. API keys
+  // are write-only: every response carries `has_key`, never the key.
+  app.get('/providers', (req, res) => res.json({ data: providers.list() }));
+
+  app.post('/providers', (req, res) => res.status(201).json(providers.create(req.body ?? {})));
+
+  // One provider's model list (the endpoint's /v1/models).
+  app.get('/providers/:id/models', async (req, res) => {
+    res.json({ data: await listModels(providers.get(req.params.id)) });
+  });
+
+  app.put('/providers/:id', (req, res) => res.json(providers.update(req.params.id, req.body ?? {})));
+
+  // A plain delete: sessions keep their model refs, which simply stop
+  // resolving (a create/send on one 400s until re-picked).
+  app.delete('/providers/:id', (req, res) => {
+    providers.remove(req.params.id);
+    res.status(204).end();
   });
 
   // --- 7.2 Sessions ---------------------------------------------------------
   // Every run-starting request (create, send) must pin model + reasoning_effort.
+  // `model` is the ref "<provider>:<model>"; resolveRef 400s a malformed ref
+  // and 404s an unknown provider, before the session exists / the busy check.
   const requireModelEffort = (body) => {
     const model = body?.model;
     if (typeof model !== 'string' || model === '') throw new HttpError(400, 'bad_request', 'model is required');
+    providers.resolveRef(model);
     const effort = body?.reasoning_effort;
     if (typeof effort !== 'string' || effort === '') throw new HttpError(400, 'bad_request', 'reasoning_effort is required');
     return { model, effort };

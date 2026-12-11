@@ -85,36 +85,42 @@ export const useSessions = () => {
   return { sessions, refresh };
 };
 
-// The model list + the currently-selected model. Loads /models once, derives
-// the known-id and vision-id sets, and keeps the selection pointing at a real
-// model: it's pre-filled by the open session, editable, and falls back to the
-// first model when its value is stale (dropped from the backend) or unset.
-export const useModels = () => {
-  const [models, setModels] = useState([]);
-  const [model, setModel] = useState('');
-  const [knownModelIds, setKnown] = useState(new Set());
-  const [visionModels, setVision] = useState(new Set());
+export const useProviders = () => {
+  const [providers, setProviders] = useState([]);
+  const refresh = async () => {
+    try { setProviders((await api.providers.list()) ?? []); } catch {}
+  };
+  useEffect(() => { void refresh(); }, []);
+  return { providers, refresh };
+};
+
+export const useModelsFor = (providerId) => {
+  const [bump, setBump] = useState(0);
+  const [state, setState] = useState({ forProvider: null, ids: [], vision: new Set(), loading: false, error: null });
   useEffect(() => {
+    if (!providerId) { setState({ forProvider: null, ids: [], vision: new Set(), loading: false, error: null }); return; }
+    let live = true;
+    setState((s) => ({ ...s, forProvider: providerId, ids: [], vision: new Set(), loading: true, error: null }));
     (async () => {
       try {
-        const list = (await api.models.list()) ?? [];
-        setModels(list.map(modelId).filter(Boolean));
-        const known = new Set();
+        const list = (await api.providers.models(providerId)) ?? [];
+        if (!live) return;
+        const ids = [];
         const vision = new Set();
         for (const m of list) {
           const id = modelId(m);
           if (!id) continue;
-          known.add(id);
+          ids.push(id);
           if (isVisionModel(m)) vision.add(id);
         }
-        setKnown(known);
-        setVision(vision);
-      } catch {}
+        setState({ forProvider: providerId, ids, vision, loading: false, error: null });
+      } catch (err) {
+        if (live) setState({ forProvider: providerId, ids: [], vision: new Set(), loading: false, error: err.message });
+      }
     })();
-  }, []);
-  useEffect(() => { if (models.length && !models.includes(model)) setModel(models[0]); }, [models, model]);
-  const isVisionCapable = (id) => !knownModelIds.has(id) || visionModels.has(id);
-  return { models, model, setModel, isVisionCapable, visionModels };
+    return () => { live = false; };
+  }, [providerId, bump]);
+  return { ...state, reload: () => setBump((b) => b + 1) };
 };
 
 // The open session's live view + its SSE subscription. `view` is the detail
