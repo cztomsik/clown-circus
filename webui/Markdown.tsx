@@ -15,7 +15,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 });
 
 // `.md` prose typography for assistant / user text, referencing the same
-// --color-* tokens (defined in index.html) so dark/light theming stays free.
+// --color-* tokens (defined in styles.css @theme) so dark/light theming stays free.
 // The body font stays sans (only code is mono). Injected once at module load
 // so every <Markdown> instance shares a single <style>.
 const MD_CSS = `

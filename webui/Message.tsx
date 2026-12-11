@@ -1,11 +1,13 @@
 import { useRef, useState, useEffect, useLayoutEffect } from 'preact/hooks';
 import { Spinner, Dot, Guide } from './primitives';
-import { prettyArgs, parseArgs, reasoningText, firstLine, contentText } from './util';
+import { normalizeArgs, parseArgs, reasoningText, firstLine, contentText } from './util';
 import { ToolCall, toolCallTitle } from './ToolCall';
 import { Markdown } from './Markdown';
 
 const PRE = 'm-0 py-2 px-2.5 whitespace-pre-wrap break-words';
 const Pre = ({ text, cls = PRE }) => <pre class={cls}>{text ?? ''}</pre>;
+// The dim transcript pre (tool results).
+const DIM_PRE = 'm-0 text-dim text-xs font-mono whitespace-pre-wrap break-words';
 
 // Whether a tool-result text looks like a failure: accept() renders tool
 // exceptions as `Error: …` content, run_command returns `Error running
@@ -26,7 +28,7 @@ const ToolResult = ({ content }) => {
     const text = contentText(content);
     return (
       <div class="space-y-1">
-        {text ? <pre class="m-0 text-dim text-xs font-mono whitespace-pre-wrap break-words">{text}</pre> : null}
+        {text ? <Pre text={text} cls={DIM_PRE} /> : null}
         {images.map((p, i) => (
           <img key={i} src={p.image_url?.url} alt="tool result image" class="max-h-64 max-w-full rounded border border-line" />
         ))}
@@ -34,8 +36,7 @@ const ToolResult = ({ content }) => {
     );
   }
   const text = String(content);
-  if (!isToolError(text))
-    return <pre class="m-0 text-dim text-xs font-mono whitespace-pre-wrap break-words">{text}</pre>;
+  if (!isToolError(text)) return <Pre text={text} cls={DIM_PRE} />;
   const nl = text.indexOf('\n');
   return (
     <pre class="m-0 text-xs font-mono whitespace-pre-wrap break-words">
@@ -74,8 +75,8 @@ const buildBlocks = (messages) => {
 // A quiet "thing that happened" line: a small bullet + a short dim label, with
 // an optional right-aligned muted status; it expands to a faint, indented detail
 // under a hairline left guide (no box). Used by reasoning, unpaired tools, and
-// any non-system disclosure. The native <details> triangle is hidden (see
-// index.html) in favour of the bullet dot.
+// any non-system disclosure. The native <details> triangle is hidden
+// (styles.css) in favour of the bullet dot.
 const Activity = ({ label, status = null, mono = false, children }) => (
   <details class="q-activity group">
     <summary class="grid grid-cols-[6px_minmax(0,1fr)_auto] items-center gap-x-2 py-1 pl-1
@@ -88,21 +89,23 @@ const Activity = ({ label, status = null, mono = false, children }) => (
   </details>
 );
 
+// The 4-column summary grid shared by the quiet expandable lines (ToolPair,
+// Reasoning): dot · label · preview · status.
+const QUIET_ROW = 'grid grid-cols-[6px_minmax(0,auto)_minmax(0,1fr)_auto] items-baseline gap-x-2.5 py-[3px] pl-1 pr-1.5 text-xs cursor-pointer select-none list-none rounded hover:bg-material2 transition-colors';
+
 // One quiet call+result line. The collapsed line is a 4-column grid:
 // dot · name · arg · state — three tints, matching the mockup. Expanded,
 // a faint guide holds the call (rendered by ToolCall) above the result.
 const ToolPair = ({ tc, result, cwd }) => {
   const name = tc.function.name;
   const args = parseArgs(tc.function.arguments);
-  const raw = prettyArgs(tc.function.arguments);
+  const raw = normalizeArgs(tc.function.arguments);
   const title = toolCallTitle(name, args);
   const arg = title ? title.slice(name.length).trim() : (raw ? firstLine(raw, 60) : '');
   const failed = isToolError(result?.content);
   return (
     <details class="q-activity group">
-      <summary class="grid grid-cols-[6px_minmax(0,auto)_minmax(0,1fr)_auto] items-baseline gap-x-2.5
-                      py-[3px] pl-1 pr-1.5 text-xs cursor-pointer select-none list-none
-                      rounded hover:bg-material2 transition-colors">
+      <summary class={QUIET_ROW}>
         <Dot />
         <span class="text-dim font-medium whitespace-nowrap">{name}</span>
         {arg ? <span class="text-text3 whitespace-nowrap overflow-hidden text-ellipsis font-mono">{arg}</span> : null}
@@ -123,9 +126,7 @@ const ToolPair = ({ tc, result, cwd }) => {
 // list rather than a separate kind of line.
 const Reasoning = ({ text }) => (
   <details class="q-activity group">
-    <summary class="grid grid-cols-[6px_minmax(0,auto)_minmax(0,1fr)_auto] items-baseline gap-x-2.5
-                    py-[3px] pl-1 pr-1.5 text-xs cursor-pointer select-none list-none
-                    rounded hover:bg-material2 transition-colors">
+    <summary class={QUIET_ROW}>
       <Dot />
       <span class="text-dim font-medium whitespace-nowrap">reasoning</span>
       <span class="text-text3 whitespace-nowrap overflow-hidden text-ellipsis">{firstLine(text, 60)}</span>
@@ -241,9 +242,9 @@ const fmtElapsed = (total) => {
   return m ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
 };
 
-// Shown after the last message while a run is in flight: a CSS spinner (see
-// index.html), "Working · `toolname`" when the in-flight tool is known, and a
-// live elapsed-time readout.
+// Shown after the last message while a run is in flight: a CSS spinner
+// (styles.css), "Working · `toolname`" when the in-flight tool is known, and
+// a live elapsed-time readout.
 const Working = ({ tool }) => {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {

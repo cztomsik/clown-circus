@@ -29,7 +29,7 @@ export const StatusDot = ({ status, size = 'w-2 h-2', title = null }) => (
   <span title={title} class={`rounded-full flex-none ${DOT[status] ?? 'bg-ok'} ${size}`}></span>
 );
 
-// The CSS spinner from index.html — the single "in flight" glyph.
+// The CSS spinner (styles.css) — the single "in flight" glyph.
 export const Spinner = ({ cls = '' }) => <span class={`spinner ${cls}`}></span>;
 
 // The small bullet that leads a quiet tool/reasoning line in the transcript
@@ -48,7 +48,7 @@ export const Kbd = ({ children }) => (
   <kbd class="text-[11px] leading-none px-1 py-[1px] rounded border border-line bg-line/40 text-dim">{children}</kbd>
 );
 
-// iOS-style on/off switch (the .sw CSS in index.html).
+// iOS-style on/off switch (the .sw CSS in styles.css).
 export const Switch = ({ on, onToggle, label = null }) => (
   <button type="button" title={label} class={`sw ${on ? 'on' : ''}`} aria-pressed={on} onClick={onToggle}></button>
 );

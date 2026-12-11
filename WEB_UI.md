@@ -160,9 +160,10 @@ primary interface — the UI is just one client of it.
   selected). The session status/actions no longer live here — they moved into
   the unified `Header`.
 - **`webui/util.ts`** — a small module of pure, dependency-free helpers
-  (`baseName`, `SLASH_COMMANDS`, `fmtTokens`, `parseCommand`, `modelId`,
-  `isVisionModel`, `reasoningText`, `timeAgo`, `prettyArgs`, `parseArgs`,
-  `parseTodos`, `extractTodos`), exported
+  (`baseName`, `sessionTitle`, `contentText`, `firstLine`, `SLASH_COMMANDS`,
+  `fmtTokens`, `parseCommand`, `modelId`, `isVisionModel`, `reasoningText`,
+  `timeAgo`, `vscodeUri`, `normalizeArgs`, `parseArgs`, `parseTodos`,
+  `todoSummary`, `extractTodos`), exported
   by name and pulled in with `import { … } from './util'`. `SLASH_COMMANDS` is
   the composer's command table (`{ name, hint }` — the palette rows + the
   action-bar hints); `fmtTokens(n)` compacts the session's token count for the
@@ -175,7 +176,14 @@ primary interface — the UI is just one client of it.
   reads the assistant chain-of-thought from whichever field the provider used
   (`reasoning_content` or `reasoning`). `extractTodos(messages)`
   derives the todo markdown from the last `write_todos` tool call in the
-  messages array; `parseTodos(md)` parses it into structured entries.
+  messages array; `parseTodos(md)` parses it into structured entries, and
+  `todoSummary(md)` adds the checkbox/task/done-count breakdown the `Todos`
+  panel and `write_todos` call view share. `sessionTitle(s)` is a session's
+  display title (its `title`, else the cwd's base name); `vscodeUri(abs)`
+  builds the `vscode://file/` URI for an absolute path (the header's
+  open-in-vscode action + the tool-call path links); `normalizeArgs(a)`
+  re-serialises a tool call's `arguments` JSON compactly for display (raw
+  string when it doesn't parse).
 - **`webui/image.ts`** — client-side image helpers for the composer's
   attachment feature: `fileToDataURL(file)` (FileReader → base64 data-URL),
   `prepareImageDataURL(dataUrl)` (decode to validate the bytes, downscale via

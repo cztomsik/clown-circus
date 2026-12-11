@@ -1,6 +1,6 @@
 import { IconBtn, Menu, StatusDot } from './primitives';
 import { ModelSelect } from './ModelSelect';
-import { baseName, fmtTokens } from './util';
+import { fmtTokens, sessionTitle, vscodeUri } from './util';
 import { IcHamburger, IcDots, IcSun, IcMoon, IcCode, IcArchive, IcTrash, IcX } from './icons';
 
 // The session-level actions for the ⋮ dropdown. Only things that aren't
@@ -20,7 +20,8 @@ export const Header = ({ cfg, theme, sideOpen, onSideToggle, onThemeToggle, view
                    model, onModelChange, models, visionModels, effort, onEffortChange }) => {
   const run = (key) => {
     if (key === 'open-vscode') {
-      window.open('vscode://file/' + encodeURI(view.cwd ?? ''));
+      const uri = vscodeUri(view.cwd);
+      if (uri) window.open(uri);
       return;
     }
     if (key === 'delete') { onDel(); return; }
@@ -40,7 +41,7 @@ export const Header = ({ cfg, theme, sideOpen, onSideToggle, onThemeToggle, view
         {view
           ? (<span class="flex items-center gap-2 min-w-0">
             <StatusDot status={view.status} size="w-[7px] h-[7px]" title={view.status ?? 'idle'} />
-            <span title={view.cwd ?? ''} class="text-dim text-[.82rem] whitespace-nowrap overflow-hidden text-ellipsis">{view.title ?? baseName(view.cwd ?? '')}</span>
+            <span title={view.cwd ?? ''} class="text-dim text-[.82rem] whitespace-nowrap overflow-hidden text-ellipsis">{sessionTitle(view)}</span>
             {view.tokens ? <span title="total tokens in the last LLM response" class="text-text3 text-[.7rem] whitespace-nowrap flex-none">{fmtTokens(view.tokens)} tok</span> : null}
             <IconBtn title="close session (back to the start screen)" aria-label="close session" onClick={onClose}><IcX /></IconBtn>
           </span>)

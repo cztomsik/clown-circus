@@ -19,18 +19,26 @@ const uid = () =>
     ? crypto.randomUUID()
     : `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 
-// Persistent state, JSON-encoded in localStorage. Reads once on mount (falling
-// back to `initial` on an absent key or any parse error) and writes on every
-// change; null/undefined removes the key so a cleared value isn't left stale.
+const readStored = (key, initial) => {
+  try { const raw = localStorage.getItem(key); return raw === null ? initial : JSON.parse(raw); }
+  catch { return initial; }
+};
+
+// Persistent state, JSON-encoded in localStorage. Restored on mount and when
+// the key changes (falling back to `initial` on an absent key or any parse
+// error), and written on every value change; null/undefined removes the key so
+// a cleared value isn't left stale. A falsy key disables persistence entirely
+// (nothing is read or written). The two effects are deliberately keyed
+// differently — restore on `key`, write on `v` — so a key change (still-old
+// `v`) can't write the old value under the new key.
 export const useLocalStorage = (key, initial) => {
-  const [v, setV] = useState(() => {
-    try { const raw = localStorage.getItem(key); return raw === null ? initial : JSON.parse(raw); }
-    catch { return initial; }
-  });
+  const [v, setV] = useState(() => (key ? readStored(key, initial) : initial));
+  useEffect(() => { if (key) setV(readStored(key, initial)); }, [key]);
   useEffect(() => {
+    if (!key) return;
     try { v == null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(v)); }
     catch {}
-  }, [key, v]);
+  }, [v]);
   return [v, setV];
 };
 

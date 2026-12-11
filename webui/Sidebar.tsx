@@ -1,5 +1,5 @@
 import { Fragment } from 'preact';
-import { baseName, timeAgo } from './util';
+import { baseName, sessionTitle, timeAgo } from './util';
 import { PrimaryBtn, StatusDot, Switch } from './primitives';
 import { IcChevronDown, IcPlus } from './icons';
 
@@ -10,7 +10,7 @@ const SessionItem = ({ s, active, onSelect }) => (
     <StatusDot status={s.status} />
     <div class="min-w-0 flex-1">
       <div class={`text-[.84rem] truncate ${active ? 'font-semibold text-ink' : 'text-ink'} ${s.archived ? 'opacity-50' : ''}`}>
-        {s.title ?? baseName(s.cwd)}
+        {sessionTitle(s)}
       </div>
       <div class="text-[.7rem] text-text3 truncate" title={s.cwd}>{baseName(s.cwd)} · {s.status} · {timeAgo(s.last_activity)} · {s.message_count} msgs</div>
     </div>

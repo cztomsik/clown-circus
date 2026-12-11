@@ -13,8 +13,9 @@ export const buildApp = ({ manager }) => {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
   app.disable('x-powered-by');
-  // The web UI (bundle + stylesheet) is rebuilt at every server start, so a
-  // cached copy is always stale: never let the browser hold onto them.
+  // The web UI (bundle + stylesheet) is rebuilt by `npm run build` without a
+  // content hash, so a cached copy can be stale after a rebuild: never let
+  // the browser hold onto them.
   app.use((req, res, next) => {
     if (req.path === '/' || req.path.startsWith('/vendor/')) res.setHeader('Cache-Control', 'no-cache');
     next();
@@ -46,6 +47,15 @@ export const buildApp = ({ manager }) => {
   });
 
   // --- 7.2 Sessions ---------------------------------------------------------
+  // Every run-starting request (create, send) must pin model + reasoning_effort.
+  const requireModelEffort = (body) => {
+    const model = body?.model;
+    if (typeof model !== 'string' || model === '') throw new HttpError(400, 'bad_request', 'model is required');
+    const effort = body?.reasoning_effort;
+    if (typeof effort !== 'string' || effort === '') throw new HttpError(400, 'bad_request', 'reasoning_effort is required');
+    return { model, effort };
+  };
+
   app.get('/sessions', (req, res) => {
     const { archived } = req.query;
     // Boolean flag: ?archived (true/1) → include archived sessions; absent or
@@ -73,12 +83,7 @@ export const buildApp = ({ manager }) => {
     }
     if (st && !st.isDirectory()) throw new HttpError(400, 'bad_request', `cwd is not a directory: ${cwd}`);
 
-    const model = body.model;
-    if (typeof model !== 'string' || model === '')
-      throw new HttpError(400, 'bad_request', 'model is required');
-    const effort = body.reasoning_effort;
-    if (typeof effort !== 'string' || effort === '')
-      throw new HttpError(400, 'bad_request', 'reasoning_effort is required');
+    const { model, effort } = requireModelEffort(body);
     const s = manager.create({ cwd, model, reasoningEffort: effort });
     res.status(201).json(s.detail());
   });
@@ -99,12 +104,7 @@ export const buildApp = ({ manager }) => {
       (Array.isArray(message) && message.length > 0);
     if (!valid)
       throw new HttpError(400, 'bad_request', 'message must be a non-empty string or a non-empty ContentPart[]');
-    const model = req.body?.model;
-    if (typeof model !== 'string' || model === '')
-      throw new HttpError(400, 'bad_request', 'model is required');
-    const effort = req.body?.reasoning_effort;
-    if (typeof effort !== 'string' || effort === '')
-      throw new HttpError(400, 'bad_request', 'reasoning_effort is required');
+    const { model, effort } = requireModelEffort(req.body);
     s.send(message, model, effort); // throws 409 if busy
     res.status(202).json({ id: s.row.id, status: 'running' });
   });

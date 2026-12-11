@@ -88,7 +88,7 @@ const openDb = (dbFile) => {
   }
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
 
-  const upsert = (r) =>
+  const upsertSession = (r) =>
     db
       .prepare(
         `INSERT INTO sessions (id, cwd, model, reasoning_effort, status, created_at, last_activity, last_error, total_tokens, archived, title)
@@ -118,12 +118,12 @@ const openDb = (dbFile) => {
 
   const updateMessage = (id, data) => db.prepare('UPDATE messages SET data = ? WHERE id = ?').run(data, id);
 
-  const all = () => db.prepare('SELECT * FROM sessions').all();
+  const allSessions = () => db.prepare('SELECT * FROM sessions').all();
 
   // Message rows go with the session (ON DELETE CASCADE, foreign_keys ON).
-  const deleteRow = (id) => db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+  const deleteSession = (id) => db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
 
-  return { close: () => db.close(), upsert, all, allMessages, insertMessage, deleteMessages, updateMessage, deleteRow };
+  return { close: () => db.close(), upsertSession, allSessions, allMessages, insertMessage, deleteMessages, updateMessage, deleteSession };
 };
 
 export const db = openDb(config.dbFile);

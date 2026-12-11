@@ -1,7 +1,7 @@
-/* The single source of ALL web-UI styles. Built at server startup by
-   @tailwindcss/cli into webui/vendor/tailwind.css (served at
-   /vendor/tailwind.css, linked from index.html) and rebuilt when anything
-   under webui/ changes. The CLI scans *source files* for class candidates
+/* The single source of ALL web-UI styles. Built by `npm run build`
+   (@tailwindcss/cli) into webui/vendor/tailwind.css (served at
+   /vendor/tailwind.css, linked from index.html) — rerun it after editing
+   anything under webui/. The CLI scans *source files* for class candidates
    (not the live DOM), so utilities used only by conditionally rendered
    elements are always emitted — no runtime JIT guessing. */
 @import "tailwindcss";

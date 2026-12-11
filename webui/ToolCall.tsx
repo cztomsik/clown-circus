@@ -1,4 +1,4 @@
-import { parseTodos, firstLine } from './util';
+import { firstLine, todoSummary, vscodeUri } from './util';
 
 // Bespoke rendering of a tool *call* — the arguments only. The tool *result* is
 // rendered separately (and unchanged) by Message.tsx. Every tool registered in
@@ -15,11 +15,11 @@ const LINK = 'hover:text-accent hover:underline break-all';
 
 // Resolve a (possibly relative) tool path against the session cwd into the
 // absolute path vscode:// opens — mirrors the server's resolve(ctx.cwd,
-// path) — and build its vscode://file/ URI (encodeURI keeps the slashes).
+// path) — and build its vscode://file/ URI.
 const vscodeLink = (cwd, p) => {
   if (!p) return null;
   const abs = /^\//.test(p) ? p : `${String(cwd ?? '').replace(/\/+$/, '')}/${p}`;
-  return `vscode://file/${encodeURI(abs)}`;
+  return vscodeUri(abs);
 };
 
 const Path = ({ cwd, p, cls }) => {
@@ -77,9 +77,7 @@ const RunCommand = ({ a, cwd }) => (
 );
 
 const WriteTodos = ({ a }) => {
-  const items = parseTodos(a.content ?? '');
-  const tasks = items.filter((t) => t.done !== undefined);
-  const done = tasks.filter((t) => t.done).length;
+  const { entries, tasks, done } = todoSummary(a.content ?? '');
   return (
     <div class="space-y-1">
       <div class={HEAD}>
@@ -88,7 +86,7 @@ const WriteTodos = ({ a }) => {
       </div>
       {tasks.length ? (
         <ul class={`m-0 px-2 py-1.5 text-xs list-none space-y-0.5 rounded bg-line/50 ${SCROLL}`}>
-          {items.map((t, i) => t.done !== undefined
+          {entries.map((t, i) => t.done !== undefined
             ? <li key={i} class={`break-words ${t.done ? 'text-dim/60 line-through' : t.inProgress ? 'text-accent font-medium' : 'text-dim'}`}>{t.done ? '✓' : '•'} {t.text}</li>
             : <li key={i} class="text-dim/70 break-words">{t.text}</li>)}
         </ul>
@@ -118,7 +116,7 @@ export const toolCallTitle = (name, args) => {
     case 'edit_file': return `edit_file ${args.path ?? ''}`.trim();
     case 'run_command': return `run_command ${firstLine(args.command)}`.trim();
     case 'write_todos': {
-      const n = parseTodos(args.content ?? '').filter((t) => t.done !== undefined).length;
+      const n = todoSummary(args.content ?? '').tasks.length;
       return n ? `write_todos (${n} items)` : 'write_todos';
     }
     default: return null;

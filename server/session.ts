@@ -1,15 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { buildSystemPrompt } from './prompt.ts';
-import { runLoop } from './loop.ts';
+import { Loop } from './loop.ts';
 import { HttpError } from './errors.ts';
-import { config } from './config.ts';
 import { db } from './db.ts';
-import { llm, LlmError } from './llm.ts';
-import { tools, toolSchemas } from './tools.ts';
 
 const MAX_EVENTS = 500; // bounded per-session replay ring for SSE `?since`
-// trim() truncates a tool result (replacing its content with a marker) once
-// it exceeds this many bytes; smaller results are kept verbatim.
+// trim() replaces tool results longer than this with a marker.
 const TOOL_RESULT_KEEP_BYTES = 1024;
 
 const textOf = (content) => {
@@ -19,22 +15,10 @@ const textOf = (content) => {
   return '';
 };
 
-// Index of the last element matching pred, or -1 (Array.prototype.lastIndexOf
-// has no predicate form).
-const lastIndexOf = (arr, pred) => {
-  for (let i = arr.length - 1; i >= 0; i--) if (pred(arr[i])) return i;
-  return -1;
-};
-
-// Exclusive boundary of the first N turns. A "turn" is an assistant message and
-// the tool messages it triggers (one model call + its results) — the natural
-// unit of work in an agentic transcript, where a single user request drives many
-// such turns. (Same notion of "turn" the web UI uses for an assistant LLM call.)
-// "First N turns" is everything before the (N+1)-th assistant message. Returns
-// that assistant message's index, or messages.length when the transcript has
-// fewer than N+1 turns (i.e. trim the whole thing). Keying on assistant (not
-// user) messages keeps the boundary on a turn seam, so a trimmed turn's tool
-// results are never orphaned from the call that produced them.
+// Index of the (N+1)-th assistant message — the exclusive boundary of the first
+// N turns (an assistant message + the tool results it triggers), or
+// messages.length when there are fewer. Keying on assistant keeps the cut on a
+// turn seam so a trimmed turn's tool results are never orphaned.
 const turnBoundary = (messages, n) => {
   let seen = 0;
   for (let i = 0; i < messages.length; i++) {
@@ -43,7 +27,7 @@ const turnBoundary = (messages, n) => {
   return messages.length;
 };
 
-// Number of turns = number of assistant messages (each starts a turn).
+// Number of turns = number of assistant messages.
 const countTurns = (messages) =>
   messages.reduce((a, m) => a + (m.role === 'assistant' ? 1 : 0), 0);
 
@@ -54,52 +38,45 @@ const makeTitle = (content) => {
   return t.length > TITLE_MAX ? t.slice(0, TITLE_MAX - 1).trimEnd() + '…' : t;
 };
 
-// Session. Owns the persisted state (`row`, in `sessions` row shape — the
-// in-memory object the DB row mirrors), the message list (system prompt in
-// memory at [0] + the stored transcript), the agentic loop, an event emitter
-// (SSE source), and persistence. Each stored message is one `messages` table
-// row and carries its rowid as `id` (embedded on load; the rowid column is
-// authoritative). The run is an in-process async loop guarded by the
-// `running` single-flight flag.
+// A session: persisted `row`, the transcript (system prompt in memory at [0] +
+// stored messages, one `messages` row each, rowid as `id`), the in-flight
+// `Loop` on `loop` (owns the running guard + abort), and the SSE emitter.
 export class Session {
-  row: any; // the persisted state, in `sessions` row shape (see db.ts)
+  row: any; // persisted state, in `sessions` row shape (see db.ts)
   messages: any[];
-  running: boolean;
   compacting: boolean;
   destroyed: boolean;
-  abortController: AbortController | null;
+  loop: Loop | null;
   emitter: EventEmitter;
   seq: number;
   events: any[];
 
   constructor({ row, transcript = [] }) {
-    // Callers hand in a fresh, complete row object (create builds a literal;
-    // _load and fork spread a copy): the session owns it and mutates it in
-    // place.
+    // Callers pass a fresh row (create/_load/fork); the session owns it and
+    // mutates it in place.
     this.row = row;
     this.messages = [
       { role: 'system', content: buildSystemPrompt(this.row.cwd) },
       ...transcript.map((r) => {
-        // The rowid column is authoritative: re-embed it on load (legacy rows
-        // predate the field, and a fork copy may carry the source's id).
+        // Rowid is authoritative: re-embed on load (legacy/fork rows may carry a stale id).
         const m = JSON.parse(r.data);
         m.id = r.id;
         return m;
       }),
     ];
 
-    this.running = false;
     this.compacting = false;
     this.destroyed = false;
-    this.abortController = null;
+    this.loop = null;
     this.emitter = new EventEmitter();
     this.emitter.setMaxListeners(0);
     this.seq = 0;
     this.events = [];
   }
 
-  get signal() {
-    return this.abortController?.signal ?? null;
+  // Single-flight run flag: the in-flight Loop's `running` (no loop → idle).
+  get running() {
+    return this.loop?.running ?? false;
   }
 
   // --- Views / persistence --------------------------------------------------
@@ -112,23 +89,20 @@ export class Session {
     return { ...this.meta(), messages: this.messages };
   }
 
-  // Persist the session row to SQLite, bumping last_activity first — a
-  // persist IS activity. `touch: false` for writes that aren't (the startup
-  // reload that rewrites a pre-restart status must not clobber the stored
-  // timestamp).
+  // Upsert the row, bumping last_activity — a persist IS activity. Pass
+  // `touch: false` for writes that aren't (e.g. the startup status reload).
   persist(touch = true) {
-    if (this.destroyed) return; // a deleted session must not upsert its row back
+    if (this.destroyed) return; // a deleted session must not resurrect its row
     if (touch) this.row.last_activity = new Date().toISOString();
-    db.upsert(this.row);
+    db.upsertSession(this.row);
   }
 
   // --- Transcript edits (memory + DB + SSE in one place) --------------------
 
-  // Append a message: in-memory push, DB row, a `message` SSE event (the
-  // client appends it), and a session-row persist. The system prompt is never
-  // appended — it is derived and lives only in memory.
+  // Append a message: push, DB row, `message` SSE event, persist. The system
+  // prompt is never appended — it is derived and lives only in memory.
   append(msg) {
-    if (this.destroyed) return; // a deleted session's wind-down loop must not (re)insert rows
+    if (this.destroyed) return; // a deleted session's wind-down must not (re)insert rows
     const id = db.insertMessage(this.row.id, JSON.stringify(msg));
     msg.id = id; // the rowid is the message's identity (`remove` filters on it)
     this.messages.push(msg);
@@ -136,26 +110,22 @@ export class Session {
     this.persist();
   }
 
+  // Strip the trailing assistant/tool run (a run's tail, down to the last
+  // user message); the system prompt is never touched.
   popTrailing() {
-    const gone = [];
-    while (this.messages.length > 1) {
-      const m = this.messages.at(-1);
-      if (m.role !== 'assistant' && m.role !== 'tool') break;
-      this.messages.pop();
-      gone.push(m.id);
-    }
-    if (gone.length) db.deleteMessages(gone);
-    return gone;
+    let start = this.messages.length;
+    while (start > 1 && (this.messages[start - 1].role === 'assistant'
+       || this.messages[start - 1].role === 'tool')) start--;
+    return this.removeRange(start, this.messages.length);
   }
 
   truncateTo(i) {
-    const gone = this.messages.splice(Math.max(i, 1)).map((m) => m.id);
-    if (gone.length) db.deleteMessages(gone);
-    return gone;
+    return this.removeRange(i, this.messages.length);
   }
 
-  // Remove messages[start..end) — memory + DB rows. `start` is clamped so the
-  // derived system prompt (index 0, no row) is never removed.
+  // Remove messages[start..end) — memory + DB. `start` is clamped so the system
+  // prompt (index 0) is never removed. The single removal path: popTrailing,
+  // truncateTo, and clear all delegate here.
   removeRange(start, end) {
     start = Math.max(start, 1);
     const gone = this.messages.splice(start, end - start).map((m) => m.id);
@@ -163,9 +133,8 @@ export class Session {
     return gone;
   }
 
-  // Append a deep copy of `msgs` (memory + DB rows, no events) — the fork's
-  // transcript must be fully independent of the source's message objects,
-  // ids included (each copy is a new row; its id is assigned on insert).
+  // Append a deep copy of `msgs` (memory + DB, no events) — a forked transcript
+  // must be fully independent of the source's message objects.
   importTranscript(msgs) {
     for (const m of msgs) {
       const copy = JSON.parse(JSON.stringify(m)); // round-trip = deep copy
@@ -179,9 +148,8 @@ export class Session {
     this.emit('history', { messages: this.messages });
   }
 
-  // Tell the client which stored messages were deleted (by rowid) — a
-  // contiguous edit is one event; a no-op edit (nothing removed) emits
-  // nothing, the client is already in sync.
+  // Tell the client which messages were deleted (by rowid); a no-op edit emits
+  // nothing (the client is already in sync).
   emitRemove(ids) {
     if (ids.length) this.emit('remove', { ids });
   }
@@ -202,128 +170,39 @@ export class Session {
 
   // --- Lifecycle ------------------------------------------------------------
 
-  busy() {
-    return this.running || this.compacting;
-  }
-
   assertIdle() {
-    if (this.busy()) throw new HttpError(409, 'session_busy', 'session is busy; stop it first');
-  }
-
-  begin() {
-    this.abortController = new AbortController();
-    this.running = true;
-    this.row.last_error = null;
-    this.setStatus('running');
-  }
-
-  end(status, error) {
-    this.running = false;
-    this.abortController = null;
-    if (error !== undefined) this.row.last_error = error;
-    this.setStatus(status);
+    if (this.running || this.compacting) throw new HttpError(409, 'session_busy', 'session is busy; stop it first');
   }
 
   setStatus(status) {
     const changed = this.row.status !== status;
     this.row.status = status;
-    // last_error rides along so clients clear/show the banner on the
-    // transition itself (begin() clears it before status→running;
-    // end('error', msg) sets it before status→error) — a later re-fetch is
-    // not what a live client should have to wait for.
+    // last_error rides along so the client's banner updates on the transition
+    // itself, not on a later re-fetch.
     if (changed) this.emit('status', { status, last_error: this.row.last_error });
     this.persist();
   }
 
+  // Clear last_error (it described the removed tail) and settle the status back
+  // to idle — unless a stop is in flight, where the loop's wind-down is
+  // authoritative.
+  settleIdle() {
+    this.row.last_error = null;
+    if (!this.running) this.setStatus('idle');
+  }
+
   stop() {
-    if (!this.running || !this.abortController) return;
+    if (!this.running) return;
     this.setStatus('stopped'); // immediate + truthful for the caller
-    this.abortController.abort('stop');
+    this.loop.controller.abort('stop');
   }
 
   destroy() {
     this.destroyed = true; // set before stop(): the wind-down loop must not (re)write
     this.stop();
-    this.running = false;
+    if (this.loop) this.loop.running = false; // a running session reads as settled at once
     this.emit('status', { status: 'stopped', last_error: this.row.last_error });
     this.emitter.emit('end');
-  }
-
-  // --- Agent loop pieces (used by loop.ts) ----------------------------------
-
-  async next() {
-    const messages = this.messages;
-    let attempts = 2; // initial attempt + 1 auto-retry
-    while (attempts-- > 0) {
-      const { message, usage } = await llm.chat({
-        model: this.row.model,
-        messages,
-        tools: toolSchemas,
-        maxCompletionTokens: 32 * 1024,
-        timeoutMs: config.timeoutMs,
-        signal: this.signal,
-        reasoningEffort: this.row.reasoning_effort,
-      });
-      // A stop issued while this LLM call was in flight aborts the shared
-      // signal only after the response has already been received. Drop the
-      // late turn instead of appending it: it would leave dangling tool_calls
-      // and (worse) race a concurrent clear/undo that already rewrote the
-      // transcript. Treat it as a clean stop, exactly like an aborted fetch.
-      // Checked before the token update so a dropped turn doesn't also clobber
-      // total_tokens.
-      if (this.signal?.aborted) throw new LlmError('aborted');
-      if (usage.total_tokens) this.row.total_tokens = usage.total_tokens;
-      const empty = (message.content == null || message.content === '') && !message.tool_calls?.length;
-      // A truncated completion can yield tool_calls whose `arguments` is not
-      // valid JSON (the string cut off mid-value). Persisting that message
-      // would poison the transcript: the provider 400s on it in every
-      // subsequent request. Treat it like an empty choice — retry, and if it
-      // persists fall through to the "no usable completion" error below.
-      const corrupt = (message.tool_calls ?? []).some((tc) => {
-        const args = tc.function?.arguments;
-        if (!args) return false; // absent/empty = no params, fine
-        try { JSON.parse(args); return false; } catch { return true; }
-      });
-      if (empty || corrupt) continue;
-      this.append(message);
-      return message.tool_calls ?? null;
-    }
-    throw new Error('LLM returned no usable completion');
-  }
-
-  async accept(tc) {
-    const t = tools.get(tc.function.name);
-    let content;
-    if (!t) {
-      content = `Unknown tool: ${tc.function.name}`;
-    } else {
-      try {
-        const args = tc.function.arguments ? JSON.parse(tc.function.arguments) : {};
-        const result = await t.run(this.toolContext(), args);
-        // A tool may return plain content (string, or a structured value we
-        // serialize to JSON) or an OpenAI content-part array (e.g. read_file
-        // on an image returns a text + image_url part the model can see).
-        content = Array.isArray(result) ? result
-          : typeof result === 'string' ? result
-          : JSON.stringify(result, null, 2);
-      } catch (err) {
-        content = `Error: ${err?.message ?? err}`;
-      }
-    }
-    // A stop can land mid-tool; appending now would orphan this result (a
-    // `tool` msg whose tool_call_id references no assistant msg → LLM 400s).
-    // Skip it — the unanswered tool_call is a partial batch settle() rolls back.
-    if (this.signal?.aborted || this.destroyed) return;
-    this.append({ role: 'tool', content, tool_call_id: tc.id });
-  }
-
-  toolContext() {
-    return {
-      cwd: this.row.cwd,
-      signal: this.signal,
-      timeoutMs: config.timeoutMs,
-      emit: (e, d) => this.emit(e, d),
-    };
   }
 
   // --- Operations -----------------------------------------------------------
@@ -332,62 +211,54 @@ export class Session {
     this.append({ role: 'user', content: text });
   }
 
-  // Append a user message and start the loop (fire-and-forget; the caller gets 202).
-  // `model` and `reasoningEffort` are the run's model and effort: both are
-  // pinned for the whole run and persisted as the session's "last used" pair,
-  // which is what the web UI pre-fills the picker from (and what retry/init/
-  // compact reuse). Callers always supply both — the HTTP routes 400 on a
-  // missing value; init() re-sends the stored pair.
+  // Append a user message and start the loop (fire-and-forget; 202). Pins
+  // model + reasoningEffort for the whole run, persisted as the "last used"
+  // pair the UI pre-fills and retry/init/compact reuse. Callers always supply
+  // both (HTTP routes 400 otherwise).
   send(text, model, reasoningEffort) {
     this.assertIdle();
     this.row.model = model;
     this.row.reasoning_effort = reasoningEffort;
     this.persist();
-    // The first user-sent message titles the session. Set only here (not in
-    // appendUser) so prompts that go through run() (compact) can't claim the
-    // title; image-only sends yield no title.
+    // The first user message titles the session — set here (not appendUser) so
+    // compact's prompts can't claim it; image-only sends yield no title.
     if (!this.row.title) this.row.title = makeTitle(text) || null;
     this.appendUser(text);
-    void runLoop(this);
+    void this.run();
   }
 
-  // Append a user message and await the loop to finish (used by compact).
-  async run(text) {
-    this.appendUser(text);
-    await runLoop(this);
+  // Drive the loop for the current transcript; the live Loop is held on `loop`
+  // for the run's duration (null when idle).
+  async run() {
+    this.loop = new Loop(this);
+    await this.loop.run();
+    this.loop = null;
   }
 
   retry() {
     this.assertIdle();
     this.emitRemove(this.popTrailing());
     this.persist();
-    void runLoop(this);
+    void this.run();
   }
 
-  // Roll the transcript back to just before the LAST assistant message — strip
-  // that message and everything after it (any tool results it spawned and any
-  // later user nudge) — then re-run the loop from there. Unlike retry() (which
-  // rolls back to the last user message), this reaches a poisoned mid-turn
-  // assistant response (e.g. a truncated tool call) that is followed by a tool
-  // result + user message, which popTrailing() can't get to. The new tail is
-  // the message before the stripped assistant — always a valid user/tool
-  // resume point for the loop.
+  // Truncate to just before the LAST assistant message, then re-run. Unlike
+  // retry() (back to the last user message), this also strips a poisoned
+  // mid-turn assistant followed by tool results + a user nudge that
+  // popTrailing() can't reach.
   retryTurn() {
     this.assertIdle();
-    const i = lastIndexOf(this.messages, (m) => m.role === 'assistant');
+    const i = this.messages.findLastIndex((m) => m.role === 'assistant');
     if (i === -1) throw new HttpError(400, 'bad_request', 'no assistant message to retry');
     this.emitRemove(this.truncateTo(i));
     this.persist();
-    void runLoop(this);
+    void this.run();
   }
 
-  // Roll a mid-turn transcript back to a valid boundary. The loop appends an
-  // assistant tool_calls message before executing its tools, so a copy taken
-  // while the source is running can end with calls that lack tool results —
-  // invalid to send back to the LLM. If (and only if) the trailing assistant
-  // tool_calls is not fully answered by the tool messages after it, strip
-  // that message and its (partial) results. Completed transcripts are
-  // untouched — a fork of an idle session keeps the final assistant reply.
+  // Roll a mid-turn transcript back to a valid boundary: if the trailing
+  // assistant tool_calls aren't all answered (a copy taken while running), strip
+  // that message and its partial results — invalid to send to the LLM.
+  // Completed transcripts are untouched.
   settle() {
     let i = this.messages.length - 1;
     while (i >= 0 && this.messages[i].role === 'tool') i--;
@@ -403,84 +274,56 @@ export class Session {
   }
 
   undo() {
-    if (this.running) this.stop();
+    this.stop();
     const ids = this.popTrailing();
     let undone = '';
-    if (this.messages.length > 1 && this.messages.at(-1).role === 'user') {
-      const m = this.messages.pop();
-      undone = textOf(m.content);
-      db.deleteMessages([m.id]);
-      ids.push(m.id);
+    const last = this.messages.at(-1);
+    if (this.messages.length > 1 && last.role === 'user') {
+      undone = textOf(last.content);
+      ids.push(...this.removeRange(this.messages.length - 1, this.messages.length));
     }
-    // The popped tail is the completion last_error describes: clear it, and
-    // settle a transient status (error/stopped) back to the idle baseline.
-    // While a stop is still in flight, leave the status alone — the wind-down
-    // end('stopped') is authoritative there, and a genuine failure during it
-    // can still re-set last_error.
-    this.row.last_error = null;
-    if (!this.running) this.setStatus('idle');
+    this.settleIdle();
     this.emitRemove(ids);
     this.persist();
     return undone;
   }
 
-  // Strip the last tool-calling turn — the most recent assistant message with
-  // tool_calls plus the tool results answering it — WITHOUT re-running (the
-  // editing sibling of retryTurn(), which re-runs). Everything after that
-  // assistant message is its own results (the loop executes a whole batch
-  // before the next model call) and, at most, the final text turn — so a
-  // middle range is removed and the rest of the transcript stays. Repeated
-  // calls walk backwards one turn at a time. Same implicit-stop and settle
-  // rules as undo().
+  // Strip the last tool-calling turn (its assistant tool_calls + the results
+  // answering it) WITHOUT re-running — the editing sibling of retryTurn().
+  // Repeated calls walk backwards one turn at a time. Same stop/settle rules
+  // as undo().
   undoTurn() {
-    if (this.running) this.stop();
-    const i = lastIndexOf(this.messages, (m) => m.role === 'assistant' && m.tool_calls?.length);
+    this.stop();
+    const i = this.messages.findLastIndex((m) => m.role === 'assistant' && m.tool_calls?.length);
     if (i === -1) throw new HttpError(400, 'bad_request', 'no tool-calling turn to undo');
     let j = i + 1;
     while (j < this.messages.length && this.messages[j].role === 'tool') j++;
     const ids = this.removeRange(i, j);
-    this.row.last_error = null;
-    if (!this.running) this.setStatus('idle');
+    this.settleIdle();
     this.emitRemove(ids);
     this.persist();
   }
 
   clear() {
-    if (this.running) this.stop();
-    // Truncate in place (keep the array's identity) so an in-flight `next()`
-    // holding a reference can't strand a stale append on a discarded array.
-    // The system prompt is re-derived (picks up any AGENTS.md edits), and the
-    // title is dropped so the fresh conversation titles itself anew. The error
-    // is cleared too — the wiped transcript no longer contains the failed
-    // completion (same settle rule as undo(); doCompact's internal clear()
-    // hits this with status already idle, so it's a no-op there).
+    this.stop();
+    // Truncate in place (keep array identity) so an in-flight `next()` can't
+    // strand a stale append. Re-derives the system prompt, drops the title,
+    // and settles (settleIdle).
     this.row.title = null;
-    const gone = this.messages.slice(1).map((m) => m.id);
-    this.messages.length = 1;
+    this.removeRange(1, this.messages.length);
     this.messages[0] = { role: 'system', content: buildSystemPrompt(this.row.cwd) };
-    if (gone.length) db.deleteMessages(gone);
-    this.row.last_error = null;
-    if (!this.running) this.setStatus('idle');
+    this.settleIdle();
     this.emitHistory();
     this.persist();
   }
 
-  // Trim the transcript in place, keeping the last `k` turns untouched: in
-  // every turn *before* the kept tail, truncate bulky tool results to a marker
-  // and strip the chain-of-thought (both `reasoning_content` and `reasoning`).
-  // A turn is an assistant message + the tool messages it triggers (one model
-  // call + its results); the kept tail is everything from the (total-k+1)-th
-  // assistant message on. Keying on assistant turns (not user rounds) is what
-  // makes this useful for agentic transcripts, where a single user request is
-  // one round packed with many tool-calling turns — trimming within that round
-  // is the only way to free the tokens the tool results occupy. As always only
-  // tool *results* and the CoT go — user text, assistant text, and the
-  // tool-call invocations (name + arguments) are preserved, even in trimmed
-  // turns. `k` may exceed the turn count (a no-op) or be 0 (trim everything).
-  // Idempotent: a second run finds nothing left to trim. Synchronous edit —
-  // implicitly stops a running loop first (matching clear/undo).
+  // Trim in place, keeping the last `k` turns: in every earlier turn, truncate
+  // bulky tool results to a marker and strip the chain-of-thought. Only tool
+  // results and CoT go — user text, assistant text, and tool-call invocations
+  // are preserved. `k` > the turn count is a no-op, `k` = 0 trims all.
+  // Idempotent; like clear/undo, stops a running loop first and settles.
   trim(k) {
-    if (this.running) this.stop();
+    this.stop();
     const n = Math.max(0, countTurns(this.messages) - k); // turns to trim
     const boundary = turnBoundary(this.messages, n);
     let truncatedResults = 0;
@@ -489,8 +332,7 @@ export class Session {
     for (let i = 0; i < boundary; i++) {
       const m = this.messages[i];
       if (m.role === 'tool') {
-        // Content-part arrays (image tool results) count at their serialized
-        // size, so a base64 image in an old turn gets the same marker.
+        // Image tool results count at serialized size, so a base64 blob gets truncated too.
         const bytes = Buffer.byteLength(
           typeof m.content === 'string' ? m.content : JSON.stringify(m.content), 'utf8');
         if (bytes > TOOL_RESULT_KEEP_BYTES) {
@@ -507,22 +349,21 @@ export class Session {
       }
     }
     for (const i of changed) db.updateMessage(this.messages[i].id, JSON.stringify(this.messages[i]));
+    this.settleIdle();
     this.emitHistory();
     this.persist();
     return { keep: k, trimmed: n, truncatedResults, reasoningRemoved };
   }
 
-  // Flag the session as archived (or not). A metadata-only edit: allowed while
-  // running, it never touches the conversation. Archived sessions persist but
-  // are hidden from the default
-  // `GET /sessions` list.
+  // Flag archived (metadata-only, allowed while running). Archived sessions
+  // persist but are hidden from the default `GET /sessions` list.
   setArchived(archived) {
     this.row.archived = !!archived;
     this.persist();
   }
 
-  // Two-phase summarize-then-replace compaction.
-  // Synchronous entry point so assertIdle() propagates to the HTTP layer (409).
+  // Summarize-then-replace compaction. Synchronous so assertIdle() (409)
+  // propagates to the HTTP layer.
   compact() {
     this.assertIdle();
     this.compacting = true;
@@ -531,24 +372,26 @@ export class Session {
 
   async doCompact() {
     try {
-      await this.run(
+      this.appendUser(
         'Please provide a concise summary of the conversation so far.\n' +
           'Include:\n' +
           '- Current state of any ongoing tasks\n' +
           '- Key decisions and their rationale\n' +
           '- Important file paths and code snippets\n' +
-          '- Anything that is absolutely neccessary in order to continue the work\n' +
+          '- Anything that is absolutely necessary in order to continue the work\n' +
           'Keep it under 2000 characters. After providing the summary, stop.',
       );
+      await this.run();
       const last = this.messages[this.messages.length - 1];
       if (!last || last.role !== 'assistant') return;
       const fmt =
         'The conversation history has been compacted to save context space. Acknowledge this and ask user what they want to do next.\n\n' +
         `<compacted summary>\n${last.content ?? ''}\n</compacted summary>`;
-      const keep = this.row.title; // compacting continues the conversation:
-      this.clear();                // clear() drops the title, so restore it
+      const keep = this.row.title; // compacting continues the conversation,
+      this.clear();                // but clear() drops the title — restore it
       this.row.title = keep;
-      await this.run(fmt);
+      this.appendUser(fmt);
+      await this.run();
     } catch (err) {
       this.row.status = 'error';
       this.row.last_error = err?.message ?? String(err);

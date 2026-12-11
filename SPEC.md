@@ -198,7 +198,9 @@ CREATE INDEX IF NOT EXISTS idx_messages_session ON messages (session_id);
 
 A `Session` object (in memory) = the DB row's fields + the transcript loaded
 from the session's `messages` rows (with the derived system prompt prepended) +
-runtime state (`running`, `abortController`, `EventEmitter`, LLM client).
+runtime state (the in-flight `Loop` — null when idle; it owns the
+single-flight `running` guard and the run's `AbortController` — plus the
+`EventEmitter`, LLM client).
 
 A **`SessionMeta`** is what the API exposes for listing (derived from the row;
 the raw `messages` are not included in list responses):
@@ -247,7 +249,10 @@ not an optional "auto-save" feature).
 **Restart semantics**: at startup the `SessionManager` loads all rows into
 memory. A session whose persisted `status` is `running`/`stopped` (i.e. it was
 mid-run when the process died) is reset to `idle`, because an in-flight loop
-cannot survive a restart.
+cannot survive a restart — and its transcript is settled to a valid boundary
+with the same `settle()` a mid-batch stop uses: a crash mid tool-batch can
+leave a dangling `tool_call` with no answer, which the LLM 400s on, so that
+tail is stripped (its `messages` rows deleted) on load.
 
 ### ID scheme
 
@@ -498,8 +503,8 @@ emit status=idle, done; persist(status)
 - `acceptAll` = execute every requested tool, append `role=tool` results, and
   loop again so the model can react.
 - The loop ends when the model returns a turn with **no** tool calls.
-- Each iteration checks the session's `AbortController`; if aborted, it stops
-  cleanly, emits `status=stopped`, and persists.
+- Each iteration checks the run's `AbortController` (owned by the `Loop`); if
+  aborted, it stops cleanly, emits `status=stopped`, and persists.
 - Token accounting uses the `usage` field from the LLM response
   (analog of `agent.total_tokens`).
 - **Persist + emit each appended message the moment it exists.** The assistant
@@ -508,11 +513,13 @@ emit status=idle, done; persist(status)
   persisted + streamed the same way. This makes the model's intent durable and
   visible to the client before any (possibly long or destructive) side effect,
   and keeps the DB current if the process dies mid-run (recoverable as far as
-  the last persisted message).
+  the last persisted message; a dangling mid-batch tail is rolled back on
+  load — see §6 restart semantics).
 
 ### Cancellation
 
-`stop` calls `session.abortController.abort()`. The loop:
+`stop` aborts the in-flight run's `AbortController` (owned by the `Loop` the
+session holds while running). The loop:
 1. Cancels any in-flight LLM `fetch` (via the shared `AbortSignal`).
 2. Aborts any in-flight `run_command` — its whole process tree (`SIGKILL` to its process group).
 3. Checks the signal at the top of each turn and between tool calls.

@@ -20,12 +20,15 @@ export class SessionManager {
       if (!bySession.has(r.session_id)) bySession.set(r.session_id, []);
       bySession.get(r.session_id).push(r);
     }
-    for (const row of db.all()) {
-      // An in-flight loop can't survive a restart: running/stopped -> idle.
+    for (const row of db.allSessions()) {
+      // An in-flight loop can't survive a restart: running/stopped -> idle,
+      // and a crash mid-tool-batch leaves a dangling tool_call tail the LLM
+      // 400s on — settle() strips it (the same case fork() handles).
       const status = row.status === 'running' || row.status === 'stopped' ? 'idle' : row.status;
       // The session owns (mutates) its row object, so hand it a fresh copy;
       // !! normalizes SQLite's 0/1 to the boolean the API emits.
       const s = new Session({ row: { ...row, status, archived: !!row.archived }, transcript: bySession.get(row.id) ?? [] });
+      s.settle();
       this.sessions.set(s.row.id, s);
       s.persist(false); // status rewrite is not activity: keep the stored timestamp
     }
@@ -105,7 +108,7 @@ export class SessionManager {
     if (!s) return false;
     s.destroy();
     this.sessions.delete(id);
-    db.deleteRow(id);
+    db.deleteSession(id);
     return true;
   }
 }

@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { api } from './api';
-import { baseName, parseCommand, SLASH_COMMANDS } from './util';
+import { baseName, parseCommand, SLASH_COMMANDS, sessionTitle } from './util';
 import { prepareImageDataURL } from './image';
 import {
   useLocalStorage, useModels, useSessions, useSessionView, useAttachments, useFlash, useTheme,
@@ -13,6 +13,8 @@ import { Main } from './Main';
 // md breakpoint: >= it the sidebar is in-flow; below it, an overlay drawer
 // (auto-collapsed by default on mobile).
 const isWide = () => window.matchMedia('(min-width: 768px)').matches;
+// Composer-draft localStorage key per session (read/written as a
+// useLocalStorage slot, removed when the session is deleted).
 const inputKey = (id) => `clown-circus-input-${id}`;
 // Deep link: #/session/<id>. The hash is the routing source — select() writes
 // it, closing clears it, and load / browser back-forward re-derive the open
@@ -32,6 +34,9 @@ const ACTIONS = {
   'fork': api.sessions.fork, 'archive': api.sessions.archive,
   'unarchive': api.sessions.unarchive,
 };
+// The ACTIONS keys the composer dispatches (archive/unarchive are ⋮-menu
+// only) — they all share runCommand's plain-dispatch path.
+const ACTION_CMDS = new Set(['undo', 'undo-turn', 'retry', 'retry-turn', 'init', 'compact', 'clear', 'fork']);
 
 // ── root component: wires the hooks, keeps cross-cutting orchestration ─────
 const App = () => {
@@ -43,7 +48,10 @@ const App = () => {
   const { view, setView, patch, clear } = useSessionView(current, { refresh, onFlash: flashMsg });
   const { attachments, set: setAttachments, addFiles, removeAttachment } = useAttachments(flashMsg);
 
-  const [input, setInput] = useState('');
+  // Per-session composer draft: keyed by session id, so switching back and
+  // forth keeps each session's half-typed message. No session open → null
+  // key, which disables persistence (see useLocalStorage).
+  const [input, setInput] = useLocalStorage(current ? inputKey(current) : null, '');
   const [newCwd, setNewCwd] = useState('');
   // Reasoning effort sent with the next model call: pure client state (like
   // the model), defaulting to 'medium' and pre-filled from the open session's
@@ -71,26 +79,6 @@ const App = () => {
     })();
   }, []);
 
-  // Per-session composer draft: restored when the session changes, persisted on
-  // every change, keyed by session id so switching back and forth keeps each
-  // session's half-typed message. The two effects are deliberately keyed
-  // differently — restore on `current`, persist on `input` — so a switch (new
-  // `current`, still-old `input`) can't write the old session's text under a
-  // stale key. (Can't be useLocalStorage: its write is keyed on [key, v].)
-  useEffect(() => {
-    if (!current) return;
-    let saved = '';
-    try { saved = localStorage.getItem(inputKey(current)) ?? ''; } catch {}
-    setInput(saved);
-  }, [current]);
-  useEffect(() => {
-    if (!current) return;
-    try {
-      if (input) localStorage.setItem(inputKey(current), input);
-      else localStorage.removeItem(inputKey(current));
-    } catch {}
-  }, [input]);
-
   // Keep the drawer from covering the viewport when the window shrinks below
   // the md breakpoint (resize / rotate to portrait).
   useEffect(() => {
@@ -101,7 +89,7 @@ const App = () => {
   }, []);
 
   useEffect(() => {
-    document.title = view?.cwd ? `${view.title ?? baseName(view.cwd)} · Clown-Circus` : 'Clown-Circus';
+    document.title = view?.cwd ? `${sessionTitle(view)} · Clown-Circus` : 'Clown-Circus';
   }, [view?.cwd, view?.title]);
 
   // SSE events carry transcript + status, not meta — so a title set by the
@@ -214,25 +202,16 @@ const App = () => {
   // TRIM_KEEP_DEFAULT. A non-numeric/negative arg flashes usage and keeps the
   // text; unknown commands keep the text so it can be edited.
   const runCommand = ({ name, arg }) => {
-    switch (name) {
-      case 'stop': setInput(''); void stop(); return;
-      case 'undo': setInput(''); void handleAction('undo'); return;
-      case 'undo-turn': setInput(''); void handleAction('undo-turn'); return;
-      case 'retry': setInput(''); void handleAction('retry'); return;
-      case 'retry-turn': setInput(''); void handleAction('retry-turn'); return;
-      case 'init': setInput(''); void handleAction('init'); return;
-      case 'compact': setInput(''); void handleAction('compact'); return;
-      case 'clear': setInput(''); void handleAction('clear'); return;
-      case 'trim': {
-        const n = arg === '' ? TRIM_KEEP_DEFAULT : Number(arg);
-        if (!Number.isInteger(n) || n < 0) { flashMsg(`usage: /trim [turns] — keep the last n (default ${TRIM_KEEP_DEFAULT})`); return; }
-        setInput(''); void handleAction('trim', n); return;
-      }
-      case 'fork': setInput(''); void handleAction('fork'); return;
-      // Informational: the text stays in the composer (like /trim usage).
-      case 'help': flashMsg(`commands: ${SLASH_COMMANDS.filter((c) => c.name !== 'help').map((c) => `/${c.name}`).join(' ')}`); return;
-      default: flashMsg(`unknown command: /${name}`);
+    if (name === 'stop') { setInput(''); void stop(); return; }
+    if (name === 'trim') {
+      const n = arg === '' ? TRIM_KEEP_DEFAULT : Number(arg);
+      if (!Number.isInteger(n) || n < 0) { flashMsg(`usage: /trim [turns] — keep the last n (default ${TRIM_KEEP_DEFAULT})`); return; }
+      setInput(''); void handleAction('trim', n); return;
     }
+    // Informational: the text stays in the composer (like /trim usage).
+    if (name === 'help') { flashMsg(`commands: ${SLASH_COMMANDS.filter((c) => c.name !== 'help').map((c) => `/${c.name}`).join(' ')}`); return; }
+    if (!ACTION_CMDS.has(name)) { flashMsg(`unknown command: /${name}`); return; }
+    setInput(''); void handleAction(name);
   };
 
   const send = async () => {

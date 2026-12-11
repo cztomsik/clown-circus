@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { parseTodos } from './util';
+import { todoSummary } from './util';
 
 // Collapsible floating todo panel. Anchored top-right inside the main pane
 // (Main.tsx makes <main> relative), so it overlays the transcript instead of
@@ -12,9 +12,7 @@ import { parseTodos } from './util';
 export const Todos = ({ todos }) => {
   const [open, setOpen] = useState(true);
   if (!todos?.trim()) return null;
-  const entries = parseTodos(todos);
-  const tasks = entries.filter((e) => e.done !== undefined);
-  const done = tasks.filter((t) => t.done).length;
+  const { entries, tasks, done } = todoSummary(todos);
   return (
     <div class="absolute top-2 right-2 z-20 w-72 max-w-[85%]">
       <div class="border border-line rounded shadow-lg bg-panel/95 backdrop-blur-sm overflow-hidden">
