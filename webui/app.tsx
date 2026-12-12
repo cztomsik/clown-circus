@@ -203,10 +203,9 @@ const App = () => {
   };
 
   // Composer slash-commands, parsed before the message path so a command
-  // always dispatches — including /stop and the implicit-stop commands that
-  // must work mid-run. /trim takes an optional `<turns>`; bad/unknown commands flash and keep the text.
+  // always dispatches — including the implicit-stop commands that must work
+  // mid-run. /trim takes an optional `<turns>`; bad/unknown commands flash and keep the text.
   const runCommand = ({ name, arg }) => {
-    if (name === 'stop') { setInput(''); void stop(); return; }
     if (name === 'trim') {
       const n = arg === '' ? TRIM_KEEP_DEFAULT : Number(arg);
       if (!Number.isInteger(n) || n < 0) { flashMsg(`usage: /trim [turns] — keep the last n (default ${TRIM_KEEP_DEFAULT})`); return; }

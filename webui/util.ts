@@ -19,7 +19,6 @@ export const firstLine = (s, n = 80) => {
 export const SLASH_COMMANDS = [
   { name: 'retry', hint: 're-run the loop from the last user message' },
   { name: 'retry-turn', hint: 're-run from before the last assistant reply' },
-  { name: 'stop', hint: 'stop the running turn' },
   { name: 'undo', hint: 'undo the last user message — it returns to the composer' },
   { name: 'undo-turn', hint: 'strip the last tool-calling turn, no re-run' },
   { name: 'trim', hint: 'trim bulky tool results + CoT from old turns · optional: turns to keep' },

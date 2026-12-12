@@ -85,7 +85,7 @@ and the constraints it must keep satisfying. Per-file source map:
   whole affordance is hidden when the pinned model is known to be
   non-vision.
 - **Commands** — a `/cmd` line dispatches a control instead of sending:
-  `/stop /retry /retry-turn /init /compact /clear /trim [turns] /undo
+  `/retry /retry-turn /init /compact /clear /trim [turns] /undo
   /undo-turn /fork` map to the control endpoints (SPEC §5.1) — `/undo`
   restores the popped text into the composer, `/fork` selects the copy,
   `/trim` keeps the last 5 turns by default; `/help` is client-side (prints
@@ -93,8 +93,9 @@ and the constraints it must keep satisfying. Per-file source map:
   no native `<datalist>` on a `<textarea>`) filters the commands as you
   type, each row carrying its one-line hint; once a command is complete its
   hint takes the hint line. Commands are parsed **before** the running
-  no-op guard, so `/stop` and the implicit-stop commands
-  (`/undo`/`/undo-turn`/`/clear`/`/trim`) work mid-run.
+  no-op guard, so the implicit-stop commands
+  (`/undo`/`/undo-turn`/`/clear`/`/trim`) work mid-run. Stopping a run is
+  the composer's dedicated stop button, not a command.
 - **Deep links** — the URL hash routes: selecting a session writes
   `#/session/<id>` (browser back re-opens it; `×` clears the hash). On load
   the linked session is restored; a stale link is dropped from the URL.
