@@ -4,9 +4,8 @@ import { api } from './api';
 import { parseModelRef } from './util';
 import { IcBolt, IcPencil, IcTrash } from './icons';
 
-// Provider modal (header plug): add/edit/delete/test the LLM endpoints.
-// Name = id (immutable, it's in model refs); `api_key` is sent only when a
-// new one is typed (write-only). Mutations call `onChanged` to refetch.
+// Provider modal: add/edit/delete/test the LLM endpoints (id + key semantics:
+// server/providers.ts). Mutations call `onChanged` to refetch.
 const FIELD = 'w-full text-ink bg-field border border-line rounded-lg py-1.5 px-2.5 text-[.78rem] focus:outline-none focus:border-accent';
 const BTN = 'h-[26px] px-2.5 rounded-md text-[.74rem] font-medium cursor-pointer transition-colors border';
 // Mirrors server/providers.ts — id must be path- and split-safe.

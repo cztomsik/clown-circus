@@ -20,10 +20,8 @@ const Action = ({ running, canSend, onSend, onStop }) => running
     </button>
   );
 
-// The composer: a rounded, field-tinted card that frames a growing textarea and
-// a bottom action bar (attach · key hints · send/stop). It self-frames (no
-// border-t) and centers to the transcript's max-w-3xl column. Drag-drop and
-// paste land on the whole bar when the model accepts images.
+// The composer: a field-tinted card framing a growing textarea + a bottom
+// action bar (attach · hints · send/stop); drag-drop/paste land on the whole bar for vision models.
 export const InputBar = ({ running, current, value, onValue, onKey, onSend, onStop,
                            attachments = [], onAddFiles, onRemoveAttachment, visionCapable }) => {
   const ref = useRef(null);
@@ -36,10 +34,8 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
   const [palDismissed, setPalDismissed] = useState(false);
   useEffect(() => { setPalIdx(-1); setPalDismissed(false); }, [value]);
 
-  // Autofocus the composer when it mounts, when the active session changes, and
-  // when its value is set programmatically (e.g. undo restoring a message) so
-  // focus returns to the box from the clicked toolbar button. A no-op while the
-  // box is already focused during normal typing.
+  // Autofocus on mount, session change, and programmatic value sets (undo
+  // restoring a message) so focus returns from the clicked toolbar button.
   useLayoutEffect(() => { ref.current?.focus(); }, [current, value]);
 
   // Pull file objects out of a paste or drop event. items → getAsFile() is the
@@ -67,12 +63,9 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
 
   const canSend = (value?.trim().length > 0 || attachments.length > 0) && !running;
 
-  // Slash-command palette: while a command name is being typed (a single
-  // `/token`, no whitespace yet), every command extending the prefix is
-  // listed above the field — Chrome never renders a native <datalist> on a
-  // <textarea>, so the popup is ours (and can carry each command's hint). A
-  // completed name hides the list; its one-line hint then takes the action
-  // bar's slack space.
+  // Slash-command palette: while a single `/token` (no whitespace) is typed,
+  // every command extending it is listed above the field — Chrome renders no
+  // native <datalist> on a <textarea>, so the popup is ours.
   const slashing = value != null && value.startsWith('/') && !/\s/.test(value);
   const typed = slashing ? value.slice(1).toLowerCase() : '';
   const matches = slashing

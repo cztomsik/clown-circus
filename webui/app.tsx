@@ -17,13 +17,11 @@ const isWide = () => window.matchMedia('(min-width: 768px)').matches;
 // Composer-draft localStorage key per session (read/written as a
 // useLocalStorage slot, removed when the session is deleted).
 const inputKey = (id) => `clown-circus-input-${id}`;
-// Deep link: #/session/<id>. The hash is the routing source — select() writes
-// it, closing clears it, and load / browser back-forward re-derive the open
-// session from it. Null when the hash names no session (the welcome state).
+// Deep link #/session/<id> — the routing source: select() writes it, close
+// clears it, load / back-forward re-derive the open session from it.
 const parseHash = () => location.hash.match(/^#\/session\/(.+)$/)?.[1] ?? null;
-// Default for /trim when no turn count is typed: how many trailing turns to
-// leave untouched. A web-UI convenience — the REST endpoint needs an explicit
-// `keep`.
+// /trim's default turn count when none is typed — a web-UI convenience; the
+// REST endpoint needs an explicit `keep`.
 const TRIM_KEEP_DEFAULT = 5;
 // Session-action name (Header ⋮ menu keys, composer slash commands) → api
 // method. Every method has shape (id, arg?) — only `trim` uses the arg.
@@ -45,10 +43,9 @@ const App = () => {
   const { theme, toggleTheme } = useTheme();
   const { sessions, refresh } = useSessions();
   const { providers, refresh: refreshProviders } = useProviders();
-  // Model ref ("<provider>:<model>") the next send/create runs on — one
-  // string names both endpoint and model (no server-side default). Pre-filled
-  // from the open session's pin (select()); an empty ref takes the first
-  // model once a list loads.
+  // Model ref ("<provider>:<model>") the next send/create runs on — pre-filled
+  // from the open session's pin (select()); an empty ref takes the first model
+  // once a list loads. (No server-side default.)
   const [modelRef, setModelRef] = useState('');
   const refParts = parseModelRef(modelRef);
   // Provider whose model list to fetch: the ref's, when known; the first one
@@ -61,14 +58,12 @@ const App = () => {
   const { view, setView, patch, clear } = useSessionView(current, { refresh, onFlash: flashMsg });
   const { attachments, set: setAttachments, addFiles, removeAttachment } = useAttachments(flashMsg);
 
-  // Per-session composer draft: keyed by session id, so switching back and
-  // forth keeps each session's half-typed message. No session open → null
-  // key, which disables persistence (see useLocalStorage).
+  // Per-session composer draft: keyed by session id (no session → null key,
+  // which disables persistence — see useLocalStorage).
   const [input, setInput] = useLocalStorage(current ? inputKey(current) : null, '');
   const [newCwd, setNewCwd] = useState('');
-  // Reasoning effort sent with the next model call: pure client state (like
-  // the model), defaulting to 'medium' and pre-filled from the open session's
-  // last-used value on select().
+  // Reasoning effort for the next call: client state like the model, default
+  // 'medium', pre-filled from the open session on select().
   const [effort, setEffort] = useState('medium');
   // The providers management modal (header plug button).
   const [showProviders, setShowProviders] = useState(false);
@@ -84,10 +79,9 @@ const App = () => {
   const toggleGroup = (cwd) =>
     setCollapsed((c) => (c.includes(cwd) ? c.filter((x) => x !== cwd) : [...c, cwd]));
 
-  // Pre-fill an *empty* ref with the first provider's first model. A set ref
-  // — even a stale one — is the truth for what the session runs and is never
-  // rewritten. Gated on `forProvider`: while a switch is in flight the loaded
-  // list is still the previous provider's.
+  // Pre-fill an *empty* ref with the first model (a set ref — even a stale one
+  // — is the truth and is never rewritten). Gated on `forProvider`: while a
+  // switch is in flight the loaded list is still the previous provider's.
   useEffect(() => {
     if (forProvider !== listProvider) return;
     if (!modelRef && models.length) setModelRef(`${listProvider}:${models[0]}`);
@@ -124,9 +118,8 @@ const App = () => {
     document.title = view?.cwd ? `${sessionTitle(view)} · Clown-Circus` : 'Clown-Circus';
   }, [view?.cwd, view?.title]);
 
-  // SSE events carry transcript + status, not meta — so a title set by the
-  // first send only reaches the list poll. Mirror the open session's title
-  // from the polled list into the view (the header + tab title read it).
+  // SSE events carry transcript + status, not meta — mirror the open session's
+  // title from the polled list into the view (the header + tab title read it).
   useEffect(() => {
     const s = current ? sessions.find((x) => x.id === current) : null;
     if (s && view?.title !== s.title) patch({ title: s.title });
@@ -144,9 +137,8 @@ const App = () => {
   // no-op, only external navigation (back/forward/pasted link) acts on it.
   const hashIdRef = useRef(null);
 
-  // Deselect the open session: clear the view and drop the hash (pushState, so
-  // browser back re-opens the session). The hash write goes through here too,
-  // so a failed select never leaves a dead link behind.
+  // Deselect: clear the view and drop the hash (pushState, so back re-opens it).
+  // Hash writes go through here, so a failed select never leaves a dead link.
   const closeSession = () => {
     hashIdRef.current = null;
     if (location.hash) history.pushState(null, '', location.pathname + location.search);
@@ -201,9 +193,8 @@ const App = () => {
     try {
       const r = await action(current, name === 'trim' ? arg : undefined);
       if (name === 'undo') {
-        // The `remove` SSE event strips the transcript — only the side
-        // effect lands here: the popped user message is restored into the
-        // composer so it can be edited and re-sent.
+        // The `remove` SSE event strips the transcript — only this side effect
+        // lands here: restore the popped user message into the composer.
         if (r?.undone) setInput(r.undone);
       } else if (name === 'clear' || name === 'trim') {
         // full-replace (`history`) edits: re-fetch the detail and re-render.
@@ -225,14 +216,9 @@ const App = () => {
     } catch (err) { flashMsg(err.message); }
   };
 
-  // Composer slash-commands (e.g. /retry). Parsed before the message path so a
-  // command always dispatches — including /stop and the implicit-stop commands
-  // (/undo, /undo-turn, /clear, /trim) that must work while a run is in
-  // flight. Each
-  // delegates to the existing handlers, so there's no new endpoint. /trim takes
-  // an optional numeric `<turns>` arg; with no arg it keeps the last
-  // TRIM_KEEP_DEFAULT. A non-numeric/negative arg flashes usage and keeps the
-  // text; unknown commands keep the text so it can be edited.
+  // Composer slash-commands, parsed before the message path so a command
+  // always dispatches — including /stop and the implicit-stop commands that
+  // must work mid-run. /trim takes an optional `<turns>`; bad/unknown commands flash and keep the text.
   const runCommand = ({ name, arg }) => {
     if (name === 'stop') { setInput(''); void stop(); return; }
     if (name === 'trim') {
@@ -326,9 +312,8 @@ const App = () => {
               onOpenProviders={() => setShowProviders(true)} />
       <div class="flex-1 flex min-h-0">
         {sideOpen ? (
-          // mobile (<md): fixed overlay drawer + dimmed backdrop;
-          // desktop (>=md): display:contents wrapper, so the <aside>
-          // joins the parent flex row as the in-flow column
+          // mobile (<md): fixed overlay drawer + backdrop; desktop (>=md):
+          // display:contents wrapper, so the <aside> joins the flex row in-flow.
           <div class="fixed inset-0 z-40 flex md:contents">
             <Sidebar cls="w-[280px] max-w-[85vw] md:max-w-none min-w-[220px] border-r border-hairline flex flex-col material shadow-xl md:shadow-none"
                      sessions={sessions} current={current}

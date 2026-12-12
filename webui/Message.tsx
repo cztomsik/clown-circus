@@ -10,18 +10,13 @@ const Pre = ({ text, cls = PRE }) => <pre class={cls}>{text ?? ''}</pre>;
 // The dim transcript pre (tool results).
 const DIM_PRE = 'm-0 text-dim text-xs font-mono whitespace-pre-wrap break-words';
 
-// Whether a tool-result text looks like a failure: accept() renders tool
-// exceptions as `Error: …` content, run_command returns `Error running
-// command: …` (spawn failed) or `Command failed with exit code N …`
-// (non-zero exit). A display-only heuristic — the transcript (and what the
-// model sees) is untouched.
+// Whether a tool-result text looks like a failure (an `Error: …` exception or
+// a `Command failed` run_command result). Display-only — the transcript is untouched.
 const isToolError = (c) =>
   typeof c === 'string' && (/^Error\b/.test(c) || c.startsWith('Command failed with exit code'));
 
-// A tool call's result: plain dim <pre> — except a failed result, whose
-// first line renders in the error tint so the failure stands out even when
-// the detail is collapsed to the one-line preview. A content-part array
-// (read_file on an image) renders its text parts + the images.
+// A tool result: plain dim <pre> — except a failed result, whose first line
+// takes the error tint; a content-part array renders its text parts + images.
 const ToolResult = ({ content }) => {
   if (content == null) return null;
   if (Array.isArray(content)) {
@@ -48,8 +43,7 @@ const ToolResult = ({ content }) => {
 };
 
 // Pair an assistant turn's tool_calls with the tool results that immediately
-// follow it (matched by tool_call_id). `consumed` is how many messages were
-// absorbed, so the caller can skip past them.
+// follow (matched by tool_call_id); `consumed` is how many were absorbed.
 const pairCalls = (m, messages, i) => {
   const results = new Map();
   for (let j = i + 1; j < messages.length; j++) {
@@ -73,11 +67,9 @@ const buildBlocks = (messages) => {
   return blocks;
 };
 
-// A quiet "thing that happened" line: a small bullet + a short dim label, with
-// an optional right-aligned muted status; it expands to a faint, indented detail
-// under a hairline left guide (no box). Used by reasoning, unpaired tools, and
-// any non-system disclosure. The native <details> triangle is hidden
-// (styles.css) in favour of the bullet dot.
+// A quiet "thing that happened" line: bullet + dim label + optional muted
+// status, expanding to a faint, indented detail under a left guide (no box).
+// The native <details> triangle is hidden (styles.css) in favour of the bullet.
 const Activity = ({ label, status = null, mono = false, children }) => (
   <details class="q-activity group">
     <summary class="grid grid-cols-[6px_minmax(0,1fr)_auto] items-center gap-x-2 py-1 pl-1
@@ -94,9 +86,8 @@ const Activity = ({ label, status = null, mono = false, children }) => (
 // Reasoning): dot · label · preview · status.
 const QUIET_ROW = 'grid grid-cols-[6px_minmax(0,auto)_minmax(0,1fr)_auto] items-baseline gap-x-2.5 py-[3px] pl-1 pr-1.5 text-xs cursor-pointer select-none list-none rounded hover:bg-material2 transition-colors';
 
-// One quiet call+result line. The collapsed line is a 4-column grid:
-// dot · name · arg · state — three tints, matching the mockup. Expanded,
-// a faint guide holds the call (rendered by ToolCall) above the result.
+// One quiet call+result line: a 4-column summary grid (dot · name · arg ·
+// state); expanded, a faint guide holds the call (ToolCall) above the result.
 const ToolPair = ({ tc, result, cwd }) => {
   const name = tc.function.name;
   const args = parseArgs(tc.function.arguments);
@@ -120,11 +111,8 @@ const ToolPair = ({ tc, result, cwd }) => {
   );
 };
 
-// The model's chain-of-thought, when the provider emits reasoning on an
-// assistant turn (llama.cpp: `reasoning_content`, vLLM: `reasoning`).
-// Rendered as the same quiet line as a tool call — dot · "reasoning" · a
-// one-line preview — so it reads as just another step in the run's inline
-// list rather than a separate kind of line.
+// The model's chain-of-thought (see reasoningText for the provider fields),
+// rendered as the same quiet line as a tool call — just another step in the run.
 const Reasoning = ({ text }) => (
   <details class="q-activity group">
     <summary class={QUIET_ROW}>
@@ -138,10 +126,8 @@ const Reasoning = ({ text }) => (
   </details>
 );
 
-// Flatten a run's assistant turns into one transcript-ordered list of rows:
-// reasoning, prose, and tool-call. Rendered with uniform spacing and no
-// per-turn wrapper, all of a run's reasoning + tool calls read as ONE inline
-// list instead of a separate fragment per turn.
+// Flatten a run's assistant turns into one transcript-ordered list of rows
+// (reasoning, prose, tool-call) — uniform spacing, no per-turn wrapper.
 const runRows = (blocks, cwd) => {
   const rows = [];
   let k = 0;
@@ -155,13 +141,9 @@ const runRows = (blocks, cwd) => {
   return rows;
 };
 
-// Roles are distinguished by colour / weight / alignment instead of boxed
-// cards: user = a right-aligned blue bubble (white text, image attachments
-// above it), system = a circular disc disclosure, tool = the same quiet
-// Activity line (a tool message reaching here is unpaired, e.g. after an
-// inconsistent edit — the fallback keeps it visible). Assistant turns are
-// grouped and rendered by runRows as one inline list, so they never reach
-// here.
+// Roles by colour/weight/alignment, not boxed cards: user = a blue bubble,
+// system = a disc disclosure, tool = the quiet Activity line (an unpaired
+// fallback, e.g. after an inconsistent edit). Assistant turns go through runRows.
 const Message = ({ m }) => {
   if (m.role === 'system') {
     return (
@@ -210,9 +192,8 @@ const Message = ({ m }) => {
 
 };
 
-// Consecutive assistant turns (one agent run's worth of LLM calls, ending in
-// the tool-less final turn) render as a single visual unit with a tight gap,
-// so a run reads as one continuous flow instead of a staircase of fragments.
+// Consecutive assistant turns (one run) render as a single visual unit with a
+// tight gap — a continuous flow, not a staircase of fragments.
 const isAssistantTurn = (b) => b.pairs || b.m.role === 'assistant';
 const groupRuns = (blocks) => {
   const groups = [];
@@ -226,14 +207,10 @@ const groupRuns = (blocks) => {
 
 const NEAR_BOTTOM = 80;
 
-// List of messages. Keeps the container scrolled to the newest turn (and to
-// the status strip when a run starts) — but only while the reader is
-// "pinned" near the bottom. Scrolled up → new SSE snapshots don't yank them
-// back; a floating "↓ latest" pill (bottom-centre of the pane) smooth-scrolls
-// back and re-pins. `pinned` mirrors `pinnedRef` for the pill's visibility;
-// the ref is what the layout effect reads (no effect-ordering dependency).
-// The transcript ends with the joined status strip (working clock + todos,
-// see StatusStrip.tsx) — it scrolls with the content, not pinned.
+// List of messages, auto-scrolled to the newest turn — but only while the
+// reader is "pinned" near the bottom; scrolled up, a floating "↓ latest" pill
+// smooth-scrolls back and re-pins. `pinned` mirrors `pinnedRef` (the ref is
+// what the layout effect reads). The transcript ends with the StatusStrip.
 export const Messages = ({ messages, running = false, cwd = '', todos = '' }) => {
   const ref = useRef(null);
   const [pinned, setPinned] = useState(true);

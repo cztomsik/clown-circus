@@ -3,11 +3,8 @@ import { ModelSelect } from './ModelSelect';
 import { fmtTokens, sessionTitle, vscodeUri } from './util';
 import { IcHamburger, IcDots, IcSun, IcMoon, IcCode, IcArchive, IcTrash, IcX, IcPlug } from './icons';
 
-// The session-level actions for the ⋮ dropdown. Only things that aren't
-// reachable from the composer live here — conversation manipulation
-// (retry, undo, clear, compact, trim, …) is composer-only as slash commands.
-// `archive` flips its label/icon with the session's state; `delete` is kept
-// last, separated by a rule.
+// The ⋮ dropdown: session-level actions only — conversation manipulation
+// (retry, undo, clear, …) is composer-only as slash commands.
 const menuItems = (view) => view ? [
   { key: 'open-vscode', label: 'Open in VS Code', icon: IcCode, title: 'open the session working directory in VS Code (vscode:// URI)' },
   { key: view.archived ? 'unarchive' : 'archive',

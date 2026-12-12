@@ -1,6 +1,5 @@
-// Pure, dependency-free helpers shared by the web UI (named exports).
-// No DOM, no state, no Preact — kept out of app.tsx so that file holds only
-// the components, hooks, and wiring.
+// Pure, dependency-free helpers: no DOM, no state, no Preact — kept out of
+// app.tsx so that file holds only components, hooks, and wiring.
 
 export const baseName = (cwd: string) => cwd.split('/').filter(Boolean).at(-1) || cwd;
 
@@ -31,9 +30,8 @@ export const SLASH_COMMANDS = [
   { name: 'help', hint: 'list the available slash commands' },
 ];
 
-// Parse a `/cmd [arg]` line from the composer. Returns null for a plain message
-// (no leading slash); otherwise { name, arg } with the command lowercased and
-// everything after the first run of whitespace as `arg`.
+// Parse a `/cmd [arg]` line from the composer: null for a plain message,
+// otherwise { name (lowercased), arg (everything after the first whitespace) }.
 export const parseCommand = (text: string) => {
   const t = text.trim();
   if (!t.startsWith('/')) return null;
@@ -60,19 +58,16 @@ export const parseModelRef = (ref: string) => {
   return { provider: parts[0], model: parts[1] };
 };
 
-// Whether a /models entry accepts image input. Only llama.cpp exposes
-// modalities (architecture.input_modalities) — honour them; providers
-// without the field (e.g. vLLM) are assumed vision-capable (most recent
-// models are).
+// Whether a /models entry accepts image input: honour llama.cpp's modalities;
+// providers without the field (vLLM, …) are assumed vision-capable.
 export const isVisionModel = (m) => {
   const modalities = m?.architecture?.input_modalities;
   return !Array.isArray(modalities) || modalities.includes('image');
 };
 
-// The assistant chain-of-thought, whichever field the provider used (llama.cpp
-// emits `reasoning_content`, vLLM emits `reasoning`). The wire and DB keep the
-// provider's raw field verbatim — each message round-trips to the provider that
-// made it — so only the display normalises here. Null when absent.
+// The assistant chain-of-thought, whichever field the provider used (llama.cpp:
+// `reasoning_content`, vLLM: `reasoning`) — the wire/DB keep the raw field, so
+// only the display normalises here. Null when absent.
 export const reasoningText = (m) => m?.reasoning_content ?? m?.reasoning ?? null;
 
 export const timeAgo = (iso: string) => {
@@ -98,10 +93,8 @@ export const normalizeArgs = (a: string) => {
   return o ? JSON.stringify(o) : (a ?? '');
 };
 
-// Best-effort parse of the todos markdown string (checkbox convention lives in
-// server/prompt.ts). Returns one entry per non-empty line:
-//   task line:  { done, inProgress, text }   // - [x] / - [ ] … (in progress) / - [ ]
-//   other line: { text }                     // shown as-is
+// Best-effort parse of the todos markdown (checkbox convention: server/prompt.ts):
+//   task line → { done, inProgress, text }, other line → { text }.
 const CHECKBOX = /^\s*[-*+]\s+\[( |x|X)\]\s*(.*)$/;
 const IN_PROGRESS = /\s*\(in progress\)\s*$/i;
 export const parseTodos = (md: string) =>
@@ -121,10 +114,8 @@ export const todoSummary = (md) => {
   return { entries, tasks, done: tasks.filter((t) => t.done).length };
 };
 
-// Derive the todo list markdown from the messages array: find the last
-// assistant message whose tool_calls include write_todos and return its
-// `content` argument (the tool is a no-op — the call in the transcript IS
-// the todo list). Returns '' when no write_todos call is present.
+// Derive the todo list from the messages: the last write_todos call's `content`
+// argument (the tool is a no-op — the call in the transcript IS the list).
 export const extractTodos = (messages) => {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];

@@ -2,8 +2,7 @@ import { createPortal } from 'preact/compat';
 import { useState, useEffect } from 'preact/hooks';
 
 // ── mini UI kit ──────────────────────────────────────────────────────────
-// The app's small shared building blocks: one component per idiom, headless
-// of data (no API calls, no session state).
+// The app's small shared building blocks: one component per idiom, data-free.
 
 // ── buttons ────────────────────────────────────────────────────────────
 const ICON_BTN = 'w-[30px] h-[30px] rounded-lg grid place-items-center text-dim transition-colors hover:bg-material2 hover:text-ink border border-transparent flex-none cursor-pointer';
@@ -22,8 +21,7 @@ export const PrimaryBtn = ({ cls = '', children, ...rest }) => (
 );
 
 // ── status ─────────────────────────────────────────────────────────────
-// Session status dot (header + sidebar); the accent pulse marks a run in
-// flight. The colour map lives here so the two views can't drift apart.
+// Session status dot (header + sidebar); accent pulse = a run in flight. The map lives here so both views can't drift.
 const DOT = { running: 'bg-accent animate-pulse', idle: 'bg-ok', error: 'bg-err', stopped: 'bg-dim' };
 export const StatusDot = ({ status, size = 'w-2 h-2', title = null }) => (
   <span title={title} class={`rounded-full flex-none ${DOT[status] ?? 'bg-ok'} ${size}`}></span>
@@ -54,12 +52,11 @@ export const Switch = ({ on, onToggle, label = null }) => (
 );
 
 // ── modal ──────────────────────────────────────────────────────────────
-// Centered card over a dimmed backdrop — for anything bigger than the ⋮
-// dropdowns (the model picker). Controlled: the parent owns `open` so it can
-// close on a selection; Escape and a backdrop tap close too. Portaled to
-// document.body: a `backdrop-filter`/`transform` on an ancestor (the header
-// is `material`) would otherwise become the containing block for `position:
-// fixed` and pin/clip the overlay to that element.
+// Centered card over a dimmed backdrop (the model picker). Controlled — the
+// parent owns `open`; Escape and a backdrop tap close too. Portaled to
+// document.body: an ancestor `backdrop-filter`/`transform` (the header is
+// `material`) would otherwise become the containing block for `position:fixed`
+// and pin/clip the overlay.
 const MODAL_CARD = 'menu-card relative w-[min(380px,calc(100vw-2rem))] max-h-[min(75vh,600px)] overflow-y-auto rounded-xl border border-line shadow-2xl';
 export const Modal = ({ open, onClose, title, children }) => {
   useEffect(() => {
@@ -82,12 +79,9 @@ export const Modal = ({ open, onClose, title, children }) => {
 };
 
 // ── dropdown menu ──────────────────────────────────────────────────────
-// Icon-triggered popover (the ⋮ menus). Owns its open state: a fixed
-// backdrop click or Escape closes it, a selected item closes it, and it
-// closes whenever `resetKey` changes (e.g. the selected session). Items are
-// `{ key, label, icon, title, danger?, rule? }` — `rule` draws a separator
-// above the item, `danger` tints it as a destructive action.
-// Shared by the ⋮ dropdown items and the composer's slash-command palette.
+// Icon-triggered popover (the ⋮ menus, the slash palette). Owns its open
+// state: a backdrop click, Escape, or a selection closes it; `resetKey`
+// changes close it too. Items: `{ key, label, icon, title, danger?, rule? }`.
 export const MENU_ITEM = 'flex items-center gap-[11px] w-full px-2.5 py-[7px] rounded-lg text-[.83rem] cursor-pointer transition-colors';
 export const Menu = ({ trigger, title, ariaLabel, heading = null, items, resetKey = null, onSelect }) => {
   const [open, setOpen] = useState(false);

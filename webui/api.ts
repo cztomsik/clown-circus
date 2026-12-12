@@ -1,11 +1,8 @@
-// All client → server traffic (REST + SSE) lives here, apart from the Preact
-// components. No DOM, no Preact, no JSX. Callers use the namespaced `api`
-// object; path construction (and the only knowledge of the REST shape) stays
-// in this file.
+// All client → server traffic (REST + SSE), apart from the Preact components:
+// no DOM, no Preact; the only place that knows the REST shape.
 
-// JSON REST transport: throws Error(message) on a non-2xx body (message taken
-// from the server's { error: { message } } shape when present; the error's
-// `code` is attached too, for the rare caller that branches on it).
+// JSON REST transport: throws Error(message) on non-2xx (message from the
+// server's { error: { message } }; the error's `code` is attached too).
 const request = async (path: string, opts: RequestInit = {}) => {
   const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
   if (!r.ok) {
@@ -54,13 +51,9 @@ export const api = {
     unarchive: (id: string) => post(`/sessions/${id}/unarchive`),
     fork: (id: string) => post(`/sessions/${id}/fork`),
 
-    // Open the SSE stream for one session. `handlers` maps an event name
-    // (message / remove / history / status / done / error) to a callback that receives
-    // the event's JSON-parsed `data`. EventSource auto-reconnects and re-sends
-    // Last-Event-ID, so the server's replay ring (SPEC §5.3) covers brief
-    // disconnects. A connection failure (a native `error` event with no data)
-    // is ignored — only server `error` events (which carry a data payload)
-    // reach the handler. Returns close() to detach.
+    // Open the SSE stream for one session: `handlers` maps an event name to a
+    // callback with the JSON-parsed `data`. EventSource auto-reconnects with
+    // Last-Event-ID (the server's ring covers brief drops); returns close().
     events: (id: string, handlers: Record<string, (data: any) => void>) => {
       const es = new EventSource(`/sessions/${id}/events`);
       for (const [name, fn] of Object.entries(handlers)) {

@@ -11,9 +11,8 @@ const EFFORTS = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh
 const ModelSelect = ({ providers, modelRef, effort, onPick, onPickEffort }) => {
   const [open, setOpen] = useState(false);
   const parts = parseModelRef(modelRef);
-  // Which provider's models the list shows while the modal is open (starts at
-  // the ref's provider when it is a known one, else the first; committed only
-  // on a model pick).
+  // Which provider's models the list shows while open (the ref's provider when
+  // known, else the first; committed only on a model pick).
   const [browse, setBrowse] = useState(null);
   const [filter, setFilter] = useState('');
   const { ids, vision, loading, error, reload } = useModelsFor(open ? browse : null);

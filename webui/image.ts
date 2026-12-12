@@ -1,21 +1,17 @@
 // Client-side image helpers for the composer. All DOM-dependent (FileReader,
 // canvas), so this module is kept separate from the no-DOM util.ts.
 
-// Formats the LLM backend is guaranteed to decode. Anything else (iOS HEIC/
-// HEIF camera captures, AVIF, TIFF, …) is re-encoded to one of these before
-// being sent.
+// Formats the LLM backend is guaranteed to decode; anything else (iOS HEIC/
+// HEIF, AVIF, TIFF, …) is re-encoded to one of these before being sent.
 const SEND_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 // Maximum megapixels before we downscale. ~4 MP covers most phone cameras and
 // keeps the base64 payload reasonable for the 25mb JSON body limit.
 const MAX_MEGAPIXELS = 4;
 
-// True for a file we'll accept as an attachment. We take any `image/*` type
-// (SVG is the one exclusion — canvas taint + unbounded size) and we *also*
-// accept a file whose type is empty/unknown: some mobile browsers (notably
-// iOS Safari) report no MIME for a pasted image, and the real validation
-// happens later, at decode time in prepareImageDataURL, which surfaces a clear
-// error if the bytes can't be decoded.
+// Accept any `image/*` (SVG excluded — canvas taint + unbounded size) and
+// files with an empty/unknown type — some mobile browsers (iOS Safari) report
+// no MIME for a pasted image; the real validation is decode-time, in prepareImageDataURL.
 export const isImageFile = (file: File) => {
   const t = (file?.type ?? '').toLowerCase();
   if (t === 'image/svg+xml') return false;
@@ -30,11 +26,8 @@ export const fileToDataURL = (file: File) =>
     r.readAsDataURL(file);
   });
 
-// Decode the data-URL, downscale it if it exceeds the 4 MP cap, and re-encode
-// it if its format isn't one the backend accepts (e.g. an iOS HEIC capture →
-// PNG). Decoding is what actually validates the bytes, so an un-decodable
-// image (e.g. HEIC in a non-Safari browser) rejects here with a real error.
-// Returns the (possibly new) data-URL.
+// Decode (the real validation — an un-decodable image rejects here), downscale
+// past the 4 MP cap, and re-encode non-SEND_MIMES (e.g. iOS HEIC → PNG).
 export const prepareImageDataURL = async (dataUrl: string) => {
   const mime = (dataUrl.split(',')[0].split(':')[1] ?? '').toLowerCase();
   const img = await loadImage(dataUrl);

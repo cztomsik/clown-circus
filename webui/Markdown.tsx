@@ -1,9 +1,8 @@
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
-// Agent output is untrusted, so everything marked emits goes through DOMPurify.
-// Links open in a new tab without leaking focus (noopener), and javascript:
-// URLs are dropped outright.
+// Agent output is untrusted: everything marked emits goes through DOMPurify;
+// links open in a new tab (noopener), javascript: URLs are dropped.
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'A') {
     node.setAttribute('target', '_blank');
@@ -14,10 +13,8 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   }
 });
 
-// `.md` prose typography for assistant / user text, referencing the same
-// --color-* tokens (defined in styles.css @theme) so dark/light theming stays free.
-// The body font stays sans (only code is mono). Injected once at module load
-// so every <Markdown> instance shares a single <style>.
+// `.md` prose typography on the shared --color-* tokens (styles.css @theme),
+// body sans (only code mono); injected once at module load, shared by all instances.
 const MD_CSS = `
 .md { line-height: 1.55; word-break: break-word; }
 .md > :first-child { margin-top: 0; }
@@ -67,9 +64,8 @@ if (!document.getElementById('md-css')) {
   document.head.appendChild(el);
 }
 
-// Chat feel: single newlines become <br> (matches the old pre-wrap behaviour);
-// GFM for tables + strikethrough. `async: false` selects the sync overload
-// that returns a plain string (we never register async extensions).
+// Chat feel: single newlines → <br>, GFM for tables + strikethrough.
+// `async: false` selects the sync overload that returns a plain string.
 const md = (text) => marked.parse(text ?? '', { gfm: true, breaks: true, async: false });
 
 // One parse per text change (cheap at transcript scale). Tables are wrapped

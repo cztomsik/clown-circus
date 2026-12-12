@@ -47,10 +47,8 @@ const Empty = ({ cfg, sessions, onSelect }) => {
   );
 };
 
-// Right-hand pane: error banner, the transcript — which ends with the joined
-// status strip (working clock + todos, see StatusStrip.tsx) — and the
-// composer, or a placeholder when no session is selected. (The session status
-// + actions live in the unified top bar, see Header.tsx.)
+// Right-hand pane: error banner, the transcript (ending in the StatusStrip) +
+// the composer, or a placeholder when nothing is selected (status/actions live in the Header).
 export const Main = (p) => !p.view
   ? <Empty cfg={p.cfg} sessions={p.sessions} onSelect={p.onSelect} />
   : (

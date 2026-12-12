@@ -1,21 +1,17 @@
 import { firstLine, todoSummary, vscodeUri } from './util';
 
-// Bespoke rendering of a tool *call* — the arguments only. The tool *result* is
-// rendered separately (and unchanged) by Message.tsx. Every tool registered in
-// server/tools.ts gets a view; anything else (or an unparseable `arguments`
-// string) falls back to the generic pretty-JSON <pre>. All values are
-// untrusted, LLM-supplied text and are rendered as text nodes only — never
-// HTML. Paths are clickable vscode:// links (open in the local VS Code, the
-// same mechanism as the header's "open in vscode").
+// Bespoke rendering of a tool *call*'s arguments (the result is rendered by
+// Message.tsx); unregistered tools / unparseable args fall back to pretty JSON.
+// All values are untrusted LLM text — rendered as text nodes, never HTML.
+// Paths are clickable vscode:// links (the header's "open in vscode").
 
 const PRE = 'm-0 px-2 py-1.5 text-dim text-xs whitespace-pre-wrap break-words rounded bg-line/50';
 const HEAD = 'px-2 py-1.5 rounded bg-line/50 text-xs font-mono break-all';
 const SCROLL = 'max-h-[300px] overflow-y-auto';
 const LINK = 'hover:text-accent hover:underline break-all';
 
-// Resolve a (possibly relative) tool path against the session cwd into the
-// absolute path vscode:// opens — mirrors the server's resolve(ctx.cwd,
-// path) — and build its vscode://file/ URI.
+// Resolve a (possibly relative) tool path against the session cwd — mirroring
+// the server's resolve(ctx.cwd, path) — and build its vscode://file/ URI.
 const vscodeLink = (cwd, p) => {
   if (!p) return null;
   const abs = /^\//.test(p) ? p : `${String(cwd ?? '').replace(/\/+$/, '')}/${p}`;
@@ -51,8 +47,7 @@ const WriteFile = ({ a, cwd }) => {
 };
 
 // edit_file — path, then a stacked mini-diff: the removed old content (err
-// tint, − gutter) above the added new content (ok tint, + gutter). The star of
-// the set: turns a big JSON blob with embedded newlines into a red/green pair.
+// tint, − gutter) above the added new content (ok tint, + gutter).
 const EditFile = ({ a, cwd }) => {
   const old = a.old_content ?? '';
   const neu = a.new_content ?? '';
@@ -105,9 +100,8 @@ const RENDERERS = {
   write_todos: WriteTodos,
 };
 
-// Short, bounded title for the collapsed <summary> line. Returns null when the
-// tool has no bespoke title (or args didn't parse) so the caller can fall back
-// to the generic `name(argsPreview)` form.
+// Short title for the collapsed <summary> line; null when the tool has no
+// bespoke title (or args didn't parse) — the caller falls back to name(args).
 export const toolCallTitle = (name, args) => {
   if (!args || typeof args !== 'object') return null;
   switch (name) {
@@ -123,9 +117,8 @@ export const toolCallTitle = (name, args) => {
   }
 };
 
-// The expanded body for one tool call's arguments. `args` is the parsed object
-// (or null), `raw` is the pretty-JSON string used by the fallback, and `cwd`
-// (the session working dir) is what relative paths link against.
+// The expanded body for one tool call: `args` is the parsed object (or null),
+// `raw` the pretty-JSON fallback, `cwd` what relative paths link against.
 export const ToolCall = ({ name, args, raw, cwd }) => {
   const R = RENDERERS[name];
   return R && args ? <R a={args} cwd={cwd} /> : <Generic raw={raw} />;

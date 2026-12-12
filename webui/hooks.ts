@@ -1,9 +1,6 @@
-// Shared Preact hooks. Preact supports the same hooks as React, so much of
-// app.tsx's state + side effects live here as small composable hooks: each owns
-// its own state and effects, and app.tsx wires them together, keeping only the
-// cross-cutting orchestration (select / send / actions) that needs several at
-// once. No DOM-global state leaks between hooks — anything one hook needs from
-// another (e.g. a flash callback, the sessions refresher) is passed in.
+// Shared Preact hooks: each owns its own state + effects, and app.tsx wires
+// them together, keeping only the cross-cutting orchestration. Anything one
+// hook needs from another (a flash callback, the refresher) is passed in.
 
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { api } from './api';
@@ -24,13 +21,10 @@ const readStored = (key, initial) => {
   catch { return initial; }
 };
 
-// Persistent state, JSON-encoded in localStorage. Restored on mount and when
-// the key changes (falling back to `initial` on an absent key or any parse
-// error), and written on every value change; null/undefined removes the key so
-// a cleared value isn't left stale. A falsy key disables persistence entirely
-// (nothing is read or written). The two effects are deliberately keyed
-// differently — restore on `key`, write on `v` — so a key change (still-old
-// `v`) can't write the old value under the new key.
+// Persistent state, JSON-encoded in localStorage: restored on mount / key
+// change, written on value change; null removes the key, a falsy key disables
+// persistence. The effects are keyed differently — restore on `key`, write on
+// `v` — so a key change can't write the old value under the new key.
 export const useLocalStorage = (key, initial) => {
   const [v, setV] = useState(() => (key ? readStored(key, initial) : initial));
   useEffect(() => { if (key) setV(readStored(key, initial)); }, [key]);
@@ -54,10 +48,8 @@ export const useFlash = () => {
   return { flash, flashMsg };
 };
 
-// Light/dark theme, persisted and reflected on <html data-theme> so the CSS
-// tokens recolour. Toggling flips between the two. The
-// meta[name=theme-color] (mobile status bar, see index.html) follows the
-// palette's --color-bg.
+// Light/dark theme, persisted on <html data-theme> so the CSS tokens recolour;
+// the meta[name=theme-color] (mobile status bar) follows the palette.
 const THEME_COLOR = { dark: '#1c1c1e', light: '#f4f4f6' };
 export const useTheme = () => {
   const [theme, setTheme] = useLocalStorage('clown-circus-theme', 'dark');
@@ -124,11 +116,8 @@ export const useModelsFor = (providerId) => {
 };
 
 // The open session's live view + its SSE subscription. `view` is the detail
-// object ({ id, cwd, model, status, last_error, messages, tokens, archived });
-// `patch(p)` merges a partial in (no-op when nothing is open), `setView`
-// replaces it wholesale (select), `clear` nulls it (delete). The SSE handlers
-// call `refresh` (to bump list counts) and `onFlash` (on errors) — both passed
-// in so this hook doesn't own those concerns.
+// object; `patch` merges a partial in, `setView` replaces it (select), `clear`
+// nulls it (delete). `refresh`/`onFlash` are passed in — not this hook's concerns.
 export const useSessionView = (current, { refresh, onFlash }) => {
   const [view, setView] = useState(null);
   const patch = (p) => setView((v) => (v ? { ...v, ...p } : v));
@@ -149,9 +138,8 @@ export const useSessionView = (current, { refresh, onFlash }) => {
   return { view, setView, patch, clear: () => setView(null) };
 };
 
-// Composer image attachments: the thumbnail list + the add/remove/set controls.
-// `onFlash` surfaces read/validation errors. `set` is exposed so a failed send
-// can roll back the optimistic clear.
+// Composer image attachments: the thumbnail list + add/remove controls; `set`
+// is exposed so a failed send can roll back the optimistic clear.
 export const useAttachments = (onFlash) => {
   const [attachments, set] = useState([]);
   const addFiles = async (fileList) => {

@@ -1,11 +1,9 @@
 // ── icon set ────────────────────────────────────────────────────────────────
-// Every SVG icon in the UI, one named component each. Stroke-based, 24x24
-// viewBox; fixed size per icon (width/height attr, or a Tailwind class for the
-// ones sized by the parent). All take no props and inherit `currentColor`.
+// Every SVG icon, one named component each: stroke-based, 24x24 viewBox, fixed
+// size per icon, no props, inheriting `currentColor`.
 
 // ── header / chrome ─────────────────────────────────────────────────────────
-// The brand mark: a gradient rounded square with a right arrow (the "send
-// the agent off" gesture). Used on the empty state.
+// The brand mark: a gradient rounded square with a right arrow; used on the empty state.
 export const AppIcon = () => (
   <span class="w-[25px] h-[25px] rounded-[7px] grid place-items-center flex-none text-white"
         style={{ background: 'linear-gradient(145deg, #5ac8fa, #0a84ff)', boxShadow: 'inset 0 .5px 0 rgba(255,255,255,.5), 0 1px 2px rgba(0,0,0,.18)' }}>
