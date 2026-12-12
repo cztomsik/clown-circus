@@ -68,11 +68,11 @@ Flat: one file per concern, no per-feature subdirectories.
 | `webui/icons.tsx` | Every SVG icon, one named component each (stroke-based, inherit `currentColor`) |
 | `webui/Header.tsx` | Unified top bar: sidebar toggle, status + token readout, providers button, model picker, theme toggle, `×` close, `⋮` actions menu |
 | `webui/Sidebar.tsx` | Project-grouped session list + new-session form + "show archived" toggle |
-| `webui/Main.tsx` | Right-hand pane: error banner, todos, transcript, composer |
-| `webui/Message.tsx` | Transcript rendering: user/assistant/tool blocks, collapsible tool-call pairs, working indicator |
+| `webui/Main.tsx` | Right-hand pane: error banner, transcript, composer |
+| `webui/Message.tsx` | Transcript rendering: user/assistant/tool blocks, collapsible tool-call pairs, ends with the status strip |
+| `webui/StatusStrip.tsx` | Joined status strip (last item of the transcript, scrolls with content): working spinner + elapsed clock while running, collapsible todo panel |
 | `webui/ToolCall.tsx` | Per-tool argument views (collapsible tool-call bodies) + the collapsed-summary title |
 | `webui/InputBar.tsx` | Composer: send/stop, slash-command palette, image attachments (paste + drag) |
-| `webui/Todos.tsx` | Floating collapsible todo panel |
 | `webui/ModelSelect.tsx` | Model picker modal: provider tabs, model filter, model list, reasoning-effort toggle |
 | `webui/Providers.tsx` | Providers modal: provider cards (test/edit/delete) + add-provider form |
 | `webui/api.ts` | REST + SSE client helpers (no Preact/DOM) |

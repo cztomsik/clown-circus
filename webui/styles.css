@@ -84,7 +84,7 @@
   background-clip: content-box;
 }
 
-/* Working-indicator spinner (Message.tsx): a rotating border-top that reads
+/* Working-indicator spinner (StatusStrip.tsx): a rotating border-top that reads
    as "in progress" without shouting. */
 @keyframes spin { to { transform: rotate(360deg); } }
 .spinner {

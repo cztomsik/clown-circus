@@ -1,8 +1,9 @@
-import { useRef, useState, useEffect, useLayoutEffect } from 'preact/hooks';
-import { Spinner, Dot, Guide } from './primitives';
+import { useRef, useState, useLayoutEffect } from 'preact/hooks';
+import { Dot, Guide } from './primitives';
 import { normalizeArgs, parseArgs, reasoningText, firstLine, contentText } from './util';
 import { ToolCall, toolCallTitle } from './ToolCall';
 import { Markdown } from './Markdown';
+import { StatusStrip } from './StatusStrip';
 
 const PRE = 'm-0 py-2 px-2.5 whitespace-pre-wrap break-words';
 const Pre = ({ text, cls = PRE }) => <pre class={cls}>{text ?? ''}</pre>;
@@ -223,53 +224,17 @@ const groupRuns = (blocks) => {
   return groups;
 };
 
-// While a run is in flight, the latest assistant turn ends with tool calls
-// whose results have not arrived yet — the first one is what's executing now.
-const inFlightTool = (blocks) => {
-  const last = blocks[blocks.length - 1];
-  const pending = last?.pairs?.find((p) => !p.result);
-  return pending ? pending.tc.function.name : null;
-};
-
-// Elapsed-run clock: Working mounts exactly when a run starts (its caller
-// renders it conditionally on `running`), so mount time ≈ run start as far as
-// the client knows. Recomputed from Date.now() on every 1s tick, so a
-// backgrounded tab's throttled interval can't drift it — only the *display*
-// lags while hidden.
-const fmtElapsed = (total) => {
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return m ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
-};
-
-// Shown after the last message while a run is in flight: a CSS spinner
-// (styles.css), "Working · `toolname`" when the in-flight tool is known, and
-// a live elapsed-time readout.
-const Working = ({ tool }) => {
-  const [elapsed, setElapsed] = useState(0);
-  useEffect(() => {
-    const start = Date.now();
-    const t = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
-    return () => clearInterval(t);
-  }, []);
-  return (
-    <div class="flex items-center gap-2.5 py-0.5" aria-label="working">
-      <Spinner />
-      <span class="text-dim text-xs">Working{tool ? <> · <code class="font-mono text-text3">{tool}</code></> : ''}</span>
-      <span class="text-text3 text-xs font-mono tabular-nums">{fmtElapsed(elapsed)}</span>
-    </div>
-  );
-};
-
 const NEAR_BOTTOM = 80;
 
 // List of messages. Keeps the container scrolled to the newest turn (and to
-// the working indicator when a run starts) — but only while the reader is
+// the status strip when a run starts) — but only while the reader is
 // "pinned" near the bottom. Scrolled up → new SSE snapshots don't yank them
 // back; a floating "↓ latest" pill (bottom-centre of the pane) smooth-scrolls
 // back and re-pins. `pinned` mirrors `pinnedRef` for the pill's visibility;
 // the ref is what the layout effect reads (no effect-ordering dependency).
-export const Messages = ({ messages, running = false, cwd = '' }) => {
+// The transcript ends with the joined status strip (working clock + todos,
+// see StatusStrip.tsx) — it scrolls with the content, not pinned.
+export const Messages = ({ messages, running = false, cwd = '', todos = '' }) => {
   const ref = useRef(null);
   const [pinned, setPinned] = useState(true);
   const pinnedRef = useRef(true);
@@ -296,8 +261,7 @@ export const Messages = ({ messages, running = false, cwd = '' }) => {
     if (el && pinnedRef.current) el.scrollTop = el.scrollHeight;
   }, [messages, running]);
 
-  const blocks = buildBlocks(messages);
-  const groups = groupRuns(blocks);
+  const groups = groupRuns(buildBlocks(messages));
   return (
     <div class="relative flex-1 flex flex-col min-h-0">
       <div ref={ref} class="flex-1 overflow-y-auto" onScroll={onScroll}>
@@ -305,7 +269,7 @@ export const Messages = ({ messages, running = false, cwd = '' }) => {
           {groups.map((g, i) => g.blocks
             ? <div key={i} class="flex flex-col gap-1">{runRows(g.blocks, cwd)}</div>
             : <Message key={i} m={g.m} />)}
-          {running ? <Working tool={inFlightTool(blocks)} /> : null}
+          <StatusStrip running={running} todos={todos} />
         </div>
       </div>
       {!pinned ? (

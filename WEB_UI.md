@@ -60,14 +60,17 @@ and the constraints it must keep satisfying. Per-file source map:
   error-tinted first line. Shown paths are clickable `vscode://file/` links
   (resolved against the session cwd). A provider chain-of-thought
   (`reasoning_content`/`reasoning`) shows as a collapsed dim italic entry.
-  `image_url` parts render as inline thumbnails. While running: a three-dot
-  **working indicator** (labelling the in-flight tool) with a live
-  elapsed-time clock.
-- **Todos panel** — a collapsible floating panel (top-right of the main
-  pane) that appears while a `write_todos` call exists in the transcript;
-  the markdown is derived client-side (`extractTodos`) and parsed
-  best-effort (checkbox lines → styled list with a done/total count;
-  non-checkbox lines shown as-is).
+  `image_url` parts render as inline thumbnails. The transcript ends with a
+  **status strip** (`StatusStrip.tsx`), scrolling with the content (not
+  pinned above the composer).
+- **Status strip** — the working indicator (CSS spinner + live
+  elapsed-time clock, only while a run is in flight) and the todos toggle
+  joined as one row. The todos are derived client-side from the last
+  `write_todos` call (`extractTodos`) and parsed best-effort (checkbox
+  lines → styled list; non-checkbox lines shown as-is). Collapsed (the
+  default) it is a borderless dim line — `Todos n/m — <in-progress task>`;
+  expanded, the row becomes a bordered card with the list (`max-h-64`
+  scroll).
 - **Live updates** — per-session `EventSource` on `/sessions/:id/events`:
   `message` appends, `remove` filters out by rowid, `history` replaces the
   transcript, `status` updates badge/banner/sidebar, `error` flashes a

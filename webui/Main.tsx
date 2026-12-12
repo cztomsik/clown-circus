@@ -1,5 +1,4 @@
 import { extractTodos, sessionTitle, timeAgo } from './util';
-import { Todos } from './Todos';
 import { Messages } from './Message';
 import { InputBar } from './InputBar';
 import { StatusDot, Kbd } from './primitives';
@@ -48,19 +47,19 @@ const Empty = ({ cfg, sessions, onSelect }) => {
   );
 };
 
-// Right-hand pane: error banner, todos, the transcript, and the composer — or
-// a placeholder when no session is selected. (The session status + actions now
-// live in the unified top bar, see Header.tsx.) `relative` on <main> anchors
-// the floating Todos overlay (top-right, see Todos.tsx).
+// Right-hand pane: error banner, the transcript — which ends with the joined
+// status strip (working clock + todos, see StatusStrip.tsx) — and the
+// composer, or a placeholder when no session is selected. (The session status
+// + actions live in the unified top bar, see Header.tsx.)
 export const Main = (p) => !p.view
   ? <Empty cfg={p.cfg} sessions={p.sessions} onSelect={p.onSelect} />
   : (
-    <main class="relative flex-1 flex flex-col min-w-0 bg-content">
+    <main class="flex-1 flex flex-col min-w-0 bg-content">
       <ErrorBox message={p.flash ?? p.view.last_error} />
-      <Todos todos={extractTodos(p.view.messages)} />
       {/* keyed by session: remount resets the scroll "pinned" state so a
            switch always lands at the bottom of the new transcript */}
-      <Messages key={p.view.id} messages={p.view.messages} running={p.view.status === 'running'} cwd={p.view.cwd} />
+      <Messages key={p.view.id} messages={p.view.messages} running={p.view.status === 'running'} cwd={p.view.cwd}
+                todos={extractTodos(p.view.messages)} />
       <InputBar running={p.view.status === 'running'} current={p.view.id} value={p.input}
                 onValue={p.setInput} onKey={p.onKey} onSend={p.onSend} onStop={p.onStop}
                 attachments={p.attachments} onAddFiles={p.onAddFiles} onRemoveAttachment={p.onRemoveAttachment}
