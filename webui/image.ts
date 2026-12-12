@@ -1,12 +1,10 @@
-// Client-side image helpers for the composer. All DOM-dependent (FileReader,
-// canvas), so this module is kept separate from the no-DOM util.ts.
+// Client-side image helpers (FileReader, canvas) — kept separate from the no-DOM util.ts.
 
 // Formats the LLM backend is guaranteed to decode; anything else (iOS HEIC/
 // HEIF, AVIF, TIFF, …) is re-encoded to one of these before being sent.
 const SEND_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
-// Maximum megapixels before we downscale. ~4 MP covers most phone cameras and
-// keeps the base64 payload reasonable for the 25mb JSON body limit.
+// Maximum megapixels before we downscale: ~4 MP covers most cameras and keeps the base64 payload reasonable.
 const MAX_MEGAPIXELS = 4;
 
 // Accept any `image/*` (SVG excluded — canvas taint + unbounded size) and

@@ -60,8 +60,7 @@ export const useTheme = () => {
   return { theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')) };
 };
 
-// The session list: fetched on mount and re-polled every 10s. Archived sessions
-// are fetched too (toggle-agnostic poll); the sidebar splits them client-side.
+// The session list: fetched on mount and re-polled every 10s, archived included (the sidebar splits client-side).
 export const useSessions = () => {
   const [sessions, setSessions] = useState([]);
   const refresh = async () => {

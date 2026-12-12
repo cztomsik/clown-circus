@@ -7,14 +7,12 @@ import { useState, useEffect } from 'preact/hooks';
 // ── buttons ────────────────────────────────────────────────────────────
 const ICON_BTN = 'w-[30px] h-[30px] rounded-lg grid place-items-center text-dim transition-colors hover:bg-material2 hover:text-ink border border-transparent flex-none cursor-pointer';
 
-// Square ghost icon button — the default shape for every icon-only action
-// (header, composer). `cls` can tweak size / colour on top.
+// Square ghost icon button — the default shape for every icon-only action; `cls` can tweak size/colour.
 export const IconBtn = ({ cls = '', children, ...rest }) => (
   <button type="button" class={`${ICON_BTN} ${cls}`} {...rest}>{children}</button>
 );
 
-// Gradient primary (filled) button — the one real CTA per view
-// (the sidebar's "New Session").
+// Gradient primary (filled) button — the one real CTA per view (the sidebar's "New Session").
 const PRIMARY = 'h-[34px] w-full rounded-lg text-white text-[.84rem] font-medium flex items-center justify-center gap-2 grad-accent cursor-pointer transition-[filter] hover:brightness-105';
 export const PrimaryBtn = ({ cls = '', children, ...rest }) => (
   <button type="button" class={`${PRIMARY} ${cls}`} {...rest}>{children}</button>
@@ -30,14 +28,12 @@ export const StatusDot = ({ status, size = 'w-2 h-2', title = null }) => (
 // The CSS spinner (styles.css) — the single "in flight" glyph.
 export const Spinner = ({ cls = '' }) => <span class={`spinner ${cls}`}></span>;
 
-// The small bullet that leads a quiet tool/reasoning line in the transcript
-// (Message.tsx). `cls` can retint it (the Activity line uses a dimmer dot).
+// The small bullet leading a quiet tool/reasoning line (Message.tsx); `cls` can retint it.
 export const Dot = ({ cls = 'bg-text3' }) => (
   <span class={`w-[5px] h-[5px] rounded-full ${cls} flex-none self-center opacity-85`}></span>
 );
 
-// The faint left-guided body that expands under a quiet line's summary.
-// `cls` adds per-caller spacing (e.g. `space-y-1.5`).
+// The faint left-guided body that expands under a quiet line's summary; `cls` adds per-caller spacing.
 export const Guide = ({ cls = '', children }) => (
   <div class={`mb-1.5 ml-[7px] py-1 pl-3.5 border-l border-line/70 ${cls}`}>{children}</div>
 );

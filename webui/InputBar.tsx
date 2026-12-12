@@ -3,8 +3,7 @@ import { IconBtn, Kbd, MENU_ITEM } from './primitives';
 import { IcSend, IcStop, IcAttach } from './icons';
 import { SLASH_COMMANDS } from './util';
 
-// The single circular action slot: the accent send when idle, morphing in place
-// to a red stop while a run is in flight (so the bar never reflows).
+// The single circular action slot: the accent send when idle, morphing in place to a red stop (no reflow).
 const Action = ({ running, canSend, onSend, onStop }) => running
   ? (
     <button class="w-8 h-8 rounded-full grid place-items-center bg-err text-white cursor-pointer hover:brightness-105 transition"
@@ -28,8 +27,7 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
   const fileRef = useRef(null);
   const dragCounter = useRef(0);
   const [dragOver, setDragOver] = useState(false);
-  // Slash-command palette: the keyboard highlight (-1 = none) and the Escape
-  // dismissal — both reset whenever the text changes.
+  // Slash-command palette state: the keyboard highlight (-1 = none) and the Escape dismissal — both reset on text change.
   const [palIdx, setPalIdx] = useState(-1);
   const [palDismissed, setPalDismissed] = useState(false);
   useEffect(() => { setPalIdx(-1); setPalDismissed(false); }, [value]);
@@ -74,8 +72,7 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
   const showPal = matches.length > 0 && !palDismissed;
   const hint = slashing ? SLASH_COMMANDS.find((c) => c.name === typed)?.hint ?? null : null;
   const pick = (name) => onValue(`/${name} `);
-  // The palette's keys (↑/↓ highlight, Tab/Enter pick, Esc dismiss) are
-  // consumed here; everything else falls through to the app's handler.
+  // The palette's keys (↑/↓, Tab/Enter, Esc) are consumed here; everything else falls through to the app's handler.
   const onKeyDown = (e) => {
     if (showPal) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

@@ -42,8 +42,7 @@ const ProviderForm = ({ p = null, busy, onSave, onCancel }) => {
   );
 };
 
-// One provider, or the unsaved create slot (`p` null): owns its own
-// editing/busy/result — no id-matching from the parent.
+// One provider, or the unsaved create slot (`p` null): owns its own editing/busy/result — no id-matching.
 const ProviderCard = ({ p, sessions, onChanged, onAdded = null }) => {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);

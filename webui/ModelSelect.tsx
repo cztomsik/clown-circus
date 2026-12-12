@@ -4,8 +4,7 @@ import { IcCheck, IcChevron, IcEye } from './icons';
 import { parseModelRef } from './util';
 import { useModelsFor } from './hooks';
 
-// The reasoning-effort levels the backend accepts in the chat body (the
-// server passes the value through unvalidated); [value, label] pairs.
+// The reasoning-effort levels the backend accepts (passed through unvalidated); [value, label] pairs.
 const EFFORTS = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'XHigh']];
 
 const ModelSelect = ({ providers, modelRef, effort, onPick, onPickEffort }) => {
@@ -26,8 +25,7 @@ const ModelSelect = ({ providers, modelRef, effort, onPick, onPickEffort }) => {
   const shown = ids.filter((m) => m.toLowerCase().includes(filter.toLowerCase()));
   // Second line of the trigger: the provider (only when it disambiguates) · effort.
   const meta = [providers.length > 1 && current?.id, effort].filter(Boolean).join(' · ');
-  // First line of the trigger: the model part of the ref (the whole ref when
-  // it is not well-formed).
+  // First line of the trigger: the model part of the ref (the whole ref when not well-formed).
   const label = parts ? parts.model : (modelRef || 'pick a model');
   return (
     <>

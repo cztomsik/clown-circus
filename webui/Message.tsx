@@ -82,8 +82,7 @@ const Activity = ({ label, status = null, mono = false, children }) => (
   </details>
 );
 
-// The 4-column summary grid shared by the quiet expandable lines (ToolPair,
-// Reasoning): dot · label · preview · status.
+// The 4-column summary grid shared by the quiet expandable lines: dot · label · preview · status.
 const QUIET_ROW = 'grid grid-cols-[6px_minmax(0,auto)_minmax(0,1fr)_auto] items-baseline gap-x-2.5 py-[3px] pl-1 pr-1.5 text-xs cursor-pointer select-none list-none rounded hover:bg-material2 transition-colors';
 
 // One quiet call+result line: a 4-column summary grid (dot · name · arg ·
@@ -170,8 +169,7 @@ const Message = ({ m }) => {
   }
   const content = m.content;
 
-  // User message: a right-aligned blue bubble (iMessage-style) with white text.
-  // The .user-bubble CSS class adds the pop entrance animation + shadow.
+  // User message: a right-aligned blue bubble; .user-bubble adds the pop entrance animation + shadow.
   if (m.role === 'user') {
     const parts = Array.isArray(content) ? content : content ? [{ type: 'text', text: content }] : [];
     const images = parts.filter((p) => p.type === 'image_url');

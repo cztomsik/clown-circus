@@ -68,8 +68,7 @@ if (!document.getElementById('md-css')) {
 // `async: false` selects the sync overload that returns a plain string.
 const md = (text) => marked.parse(text ?? '', { gfm: true, breaks: true, async: false });
 
-// One parse per text change (cheap at transcript scale). Tables are wrapped
-// in a scroll container so wide ones scroll while staying real tables.
+// One parse per text change; tables are wrapped in a scroll container so wide ones scroll while staying real tables.
 const render = (text) =>
   DOMPurify.sanitize(md(text)).replace(
     /<table[\s\S]*?<\/table>/g,

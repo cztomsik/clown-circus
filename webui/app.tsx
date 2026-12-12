@@ -11,11 +11,9 @@ import { Sidebar } from './Sidebar';
 import { Main } from './Main';
 import { Providers } from './Providers';
 
-// md breakpoint: >= it the sidebar is in-flow; below it, an overlay drawer
-// (auto-collapsed by default on mobile).
+// md breakpoint: >= it the sidebar is in-flow; below it, an overlay drawer (auto-collapsed by default).
 const isWide = () => window.matchMedia('(min-width: 768px)').matches;
-// Composer-draft localStorage key per session (read/written as a
-// useLocalStorage slot, removed when the session is deleted).
+// Composer-draft localStorage key per session (a useLocalStorage slot, removed with the session).
 const inputKey = (id) => `clown-circus-input-${id}`;
 // Deep link #/session/<id> — the routing source: select() writes it, close
 // clears it, load / back-forward re-derive the open session from it.
@@ -23,8 +21,7 @@ const parseHash = () => location.hash.match(/^#\/session\/(.+)$/)?.[1] ?? null;
 // /trim's default turn count when none is typed — a web-UI convenience; the
 // REST endpoint needs an explicit `keep`.
 const TRIM_KEEP_DEFAULT = 5;
-// Session-action name (Header ⋮ menu keys, composer slash commands) → api
-// method. Every method has shape (id, arg?) — only `trim` uses the arg.
+// Session-action name (Header ⋮ menu keys, composer slash commands) → api method; every method has shape (id, arg?).
 const ACTIONS = {
   'undo': api.sessions.undo, 'undo-turn': api.sessions.undoTurn,
   'retry': api.sessions.retry, 'retry-turn': api.sessions.retryTurn,
@@ -33,8 +30,7 @@ const ACTIONS = {
   'fork': api.sessions.fork, 'archive': api.sessions.archive,
   'unarchive': api.sessions.unarchive,
 };
-// The ACTIONS keys the composer dispatches (archive/unarchive are ⋮-menu
-// only) — they all share runCommand's plain-dispatch path.
+// The ACTIONS keys the composer dispatches (archive/unarchive are ⋮-menu only) — all share runCommand's plain path.
 const ACTION_CMDS = new Set(['undo', 'undo-turn', 'retry', 'retry-turn', 'init', 'compact', 'clear', 'fork']);
 
 // ── root component: wires the hooks, keeps cross-cutting orchestration ─────
@@ -48,8 +44,7 @@ const App = () => {
   // once a list loads. (No server-side default.)
   const [modelRef, setModelRef] = useState('');
   const refParts = parseModelRef(modelRef);
-  // Provider whose model list to fetch: the ref's, when known; the first one
-  // when the ref is empty (prefill); null for a gone provider.
+  // Provider whose model list to fetch: the ref's when known, the first when the ref is empty, null for a gone one.
   const listProvider = refParts
     ? (providers.some((p) => p.id === refParts.provider) ? refParts.provider : null)
     : (providers[0]?.id ?? null);
@@ -68,13 +63,11 @@ const App = () => {
   // The providers management modal (header plug button).
   const [showProviders, setShowProviders] = useState(false);
   const [sideOpen, setSideOpen] = useState(isWide);
-  // Archived sessions are fetched (see useSessions) but hidden by default; the
-  // sidebar toggle flips this. Not persisted.
+  // Archived sessions are fetched (useSessions) but hidden by default; the sidebar toggle flips this. Not persisted.
   const [showArchived, setShowArchived] = useState(false);
   // Group the sidebar by project (cwd); persisted (see useLocalStorage).
   const [grouped, setGrouped] = useLocalStorage('clown-circus-grouped', true);
-  // Cwds of the folded project groups (only meaningful when `grouped`);
-  // persisted so the sidebar stays folded the way you left it.
+  // Cwds of the folded project groups (only meaningful when `grouped`); persisted like the sidebar state.
   const [collapsed, setCollapsed] = useLocalStorage('clown-circus-collapsed', []);
   const toggleGroup = (cwd) =>
     setCollapsed((c) => (c.includes(cwd) ? c.filter((x) => x !== cwd) : [...c, cwd]));
@@ -87,16 +80,14 @@ const App = () => {
     if (!modelRef && models.length) setModelRef(`${listProvider}:${models[0]}`);
   }, [models, modelRef, forProvider, listProvider]);
 
-  // Image attachments only make sense for vision-capable models; a ref we
-  // can't check (unparseable, gone provider, unlisted model) counts as capable.
+  // Image attachments only make sense for vision-capable models; an uncheckable ref (bad, gone, unlisted) counts as capable.
   const isVisionCapable = (ref) => {
     const parts = parseModelRef(ref);
     if (!parts || forProvider !== parts.provider) return true;
     return !models.includes(parts.model) || visionModels.has(parts.model);
   };
 
-  // The /config summary (home dir) shown in the header when no session is
-  // open — a one-shot status line, so it stays here rather than in a hook.
+  // The /config summary (home dir) shown in the header when no session is open — a one-shot line, kept out of a hook.
   const [cfg, setCfg] = useState('loading…');
   useEffect(() => {
     (async () => {
@@ -105,8 +96,7 @@ const App = () => {
     })();
   }, []);
 
-  // Keep the drawer from covering the viewport when the window shrinks below
-  // the md breakpoint (resize / rotate to portrait).
+  // Keep the drawer from covering the viewport when the window shrinks below the md breakpoint (resize / rotate).
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 768px)');
     const onChange = (e) => { if (!e.matches) setSideOpen(false); };
@@ -125,16 +115,14 @@ const App = () => {
     if (s && view?.title !== s.title) patch({ title: s.title });
   }, [sessions, current, view?.title]);
 
-  // The open session is always visible: selecting it unfolds its project
-  // group (the session is already in the polled list on every select path).
+  // The open session is always visible: selecting it unfolds its project group (already in the polled list).
   useEffect(() => {
     if (!current) return;
     const s = sessions.find((x) => x.id === current);
     if (s) setCollapsed((c) => (c.includes(s.cwd) ? c.filter((x) => x !== s.cwd) : c));
   }, [current]);
 
-  // The id we last wrote into the hash — our own hashchange echo must be a
-  // no-op, only external navigation (back/forward/pasted link) acts on it.
+  // The id we last wrote into the hash — our own hashchange echo is a no-op; only external navigation acts on it.
   const hashIdRef = useRef(null);
 
   // Deselect: clear the view and drop the hash (pushState, so back re-opens it).
@@ -205,12 +193,10 @@ const App = () => {
         patch({ archived: r.archived });
         refresh();
       } else if (name === 'fork') {
-        // fork: the server returns the new session; jump to it so the branch
-        // continues immediately (the source stays open in the sidebar).
+        // fork: the server returns the new session; jump to it so the branch continues (the source stays open).
         await select(r.id);
       } else {
-        // everything else (undo-turn, retry, retry-turn, init, compact):
-        // SSE events update the view; refresh the list.
+        // everything else (undo-turn, retry, retry-turn, init, compact): SSE updates the view; refresh the list.
         refresh();
       }
     } catch (err) { flashMsg(err.message); }
@@ -237,8 +223,7 @@ const App = () => {
     if ((!text && !attachments.length) || !current) return;
     const parsed = parseCommand(text);
     if (parsed) { runCommand(parsed); return; }
-    // A view/current mismatch means this session's detail is still fetching —
-    // sending now would pin it to the previous session's model values.
+    // A view/current mismatch means the detail is still fetching — sending now would pin the previous session's model.
     if (view?.id !== current) return;
     if (view?.status === 'running') return;
     const savedAttachments = attachments;
@@ -278,8 +263,7 @@ const App = () => {
     } catch (err) { flashMsg(err.message); }
   };
 
-  // Deep links: act on *external* hash changes (browser back/forward, a
-  // pasted #/session/<id>) — our own writes are skipped via hashIdRef.
+  // Deep links: act on *external* hash changes (back/forward, a pasted link) — our own writes are skipped via hashIdRef.
   useEffect(() => {
     const onHash = () => {
       const id = parseHash();
@@ -291,8 +275,7 @@ const App = () => {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // On load, restore the session the URL points at once the list is known; a
-  // stale link (session already gone) is dropped from the URL, not selected.
+  // On load, restore the session the URL points at once the list is known; a stale link is dropped from the URL.
   useEffect(() => {
     if (current || !sessions.length) return;
     const id = parseHash();
