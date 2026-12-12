@@ -18,8 +18,7 @@ const today = () => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
-// Shorten a path for the prompt: ./ under the session cwd, ~ under the user
-// home, absolute otherwise (e.g. a custom --home outside the home dir).
+// Shorten a path for the prompt: ./ under the session cwd, ~ under the home, absolute otherwise.
 const shortPath = (cwd, p) => {
   const base = cwd.endsWith(sep) ? cwd.slice(0, -1) : cwd;
   if (p.startsWith(base + sep)) return `./${p.slice(base.length + 1)}`;

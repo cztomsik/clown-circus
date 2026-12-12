@@ -3,16 +3,13 @@ import { tools, toolSchemas } from './tools.ts';
 import { config } from './config.ts';
 import { logErr } from './util.ts';
 
-// The agent loop. Never throws: it converts all outcomes
-// into a terminal status + events. Runs to completion for a single `run()`.
-// Each appended message (next/accept) is persisted + emitted as a granular
-// `message` event the moment it exists, so the DB and the stream are current
-// before the loop advances to the next turn.
+// The agent loop: LLM turn (next) -> tool batch (accept), repeated until the
+// final turn. Never throws — every outcome becomes a terminal status + events.
+// Each appended message is persisted + emitted as a granular `message` event
+// the moment it exists, before the loop advances to the next turn.
 export class Loop {
   session;
-  running; // single-flight flag: true from construction (Session.run drives a
-           // new Loop immediately, begin() is run()'s first statement) until
-           // end() clears it
+  running; // single-flight: true from construction (Session.run drives the loop immediately) until end()
   controller; // the run's AbortController — stop() aborts it, llm/tools read its signal
 
   constructor(session) {
@@ -57,15 +54,12 @@ export class Loop {
       }
     }
 
-    // A stop can land mid-tool-batch: the in-flight tool's result was appended
-    // but the rest of the batch is unanswered, leaving a dangling tool_call that
-    // is invalid to send back. Roll the tail to a valid boundary and resync the
-    // client with a `remove` for the rolled-back tail (a granular `message`
-    // event already went out for the partial result).
+    // A stop can land mid-tool-batch, leaving a dangling tool_call tail: settle()
+    // rolls it back and the `remove` resyncs the client (a `message` event already
+    // went out for the partial result).
     // Finalizing (settle/end -> persist, emit) can hit a DB error; the run is
-    // fire-and-forget, so a throw here would be an unhandled rejection that
-    // crashes the process. end() set running=false before persist, so the
-    // session stays reusable even if the final write fails.
+    // fire-and-forget, so a throw here would be an unhandled rejection. end() set
+    // running=false before persist, so the session stays reusable if it fails.
     try {
       if (status === 'stopped') session.emitRemove(session.settle());
       this.end(status, error);
@@ -139,9 +133,8 @@ export class Loop {
       try {
         const args = tc.function.arguments ? JSON.parse(tc.function.arguments) : {};
         const result = await t.run(this.toolContext(), args);
-        // A tool may return plain content (string, or a structured value we
-        // serialize to JSON) or an OpenAI content-part array (e.g. read_file
-        // on an image returns a text + image_url part the model can see).
+        // A tool returns plain content (string, or a structured value we JSON-serialize)
+        // or an OpenAI content-part array (read_file on an image: text + image_url).
         content = Array.isArray(result) ? result
           : typeof result === 'string' ? result
           : JSON.stringify(result, null, 2);
@@ -149,9 +142,8 @@ export class Loop {
         content = `Error: ${err?.message ?? err}`;
       }
     }
-    // A stop can land mid-tool; appending now would orphan this result (a
-    // `tool` msg whose tool_call_id references no assistant msg → LLM 400s).
-    // Skip it — the unanswered tool_call is a partial batch settle() rolls back.
+    // A stop can land mid-tool; appending now would orphan this result (a `tool`
+    // msg with no assistant msg → LLM 400). Skip it — settle() rolls the batch back.
     if (this.signal.aborted || session.destroyed) return;
     session.append({ role: 'tool', content, tool_call_id: tc.id });
   }

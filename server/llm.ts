@@ -1,20 +1,14 @@
-// Thin OpenAI-compatible chat client.
-// base_url is joined as `${baseUrl}/v1/...`. Auth via optional Bearer key.
-//
-// Node's global fetch (undici) bakes in a 300s headers/body timeout that
-// cannot be overridden via fetch init options; it would kill slow,
-// non-streaming completions with an opaque "fetch failed". We patch the
-// built-in global dispatcher instead of driving node:http by hand: only our
-// own timeoutMs (-> LlmError 'timeout') or a user stop (-> 'aborted') can end
-// a request.
+// Thin OpenAI-compatible chat client: `${base_url}/v1/...`, optional Bearer key.
+// Node's fetch (undici) bakes in a 300s headers/body timeout that init options
+// cannot override, so the global dispatcher is patched (below): only our own
+// timeoutMs (-> LlmError 'timeout') or a user stop (-> 'aborted') can end a request.
 
 import { providers } from './providers.ts';
 import { log, logWarn } from './util.ts';
 
-// Disables undici's 300s headers/body timeouts on the builtin global
-// dispatcher, so only our own AbortController (timeout + stop) can end a
-// request. The dispatcher is lazily created by the first fetch — `data:`
-// URLs materialize it synchronously without touching the network.
+// Patches the builtin global dispatcher's 300s headers/body timeouts to 0 (see
+// above). The dispatcher is lazily created by the first fetch — a `data:` URL
+// materializes it synchronously, without touching the network.
 let patchedDispatcher = false;
 const patchGlobalDispatcher = () => {
   if (patchedDispatcher) return;
@@ -72,9 +66,7 @@ export const createCompletion = async ({ model, messages, tools, maxCompletionTo
   signal?.addEventListener('abort', onStop);
   const timer = setTimeout(() => ctrl.abort('timeout'), timeoutMs);
 
-  // Stored messages carry `id` (their rowid — the key the `remove` SSE
-  // event filters on); it is not part of the OpenAI message shape, so strip
-  // it at this boundary.
+  // Strip `id` (the rowid, the `remove` SSE event's filter key) — not part of the OpenAI shape.
   const body: Record<string, any> = {
     model: modelId,
     messages: messages.map(({ id, ...m }) => m),

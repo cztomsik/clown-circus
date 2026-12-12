@@ -32,8 +32,7 @@ const loadConfig = (argv = process.argv) => {
   mkdirSync(home, { recursive: true });
   const dbFile = join(home, 'clown.db');
 
-  // One-time legacy migration: with the default home only, move the old
-  // ~/.clowndb in — never overwriting an existing clown.db.
+  // One-time legacy migration (default home only): move ~/.clowndb in, never overwriting an existing clown.db.
   const legacy = `${homedir()}/.clowndb`;
   if (!homeExplicit && !existsSync(dbFile) && existsSync(legacy)) {
     try {

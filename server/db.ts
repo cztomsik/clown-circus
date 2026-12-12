@@ -5,8 +5,7 @@ import { config } from './config.ts';
 
 const SCHEMA_VERSION = 8;
 
-// Providers table (LLM endpoints). The id IS the name — immutable, since it
-// is part of the model refs; `api_key` is write-only (providers.ts masks it).
+// Providers table (LLM endpoints); id + key semantics in providers.ts.
 const PROVIDERS_DDL = `
     CREATE TABLE IF NOT EXISTS providers (
       id         TEXT PRIMARY KEY,
@@ -98,12 +97,9 @@ const openDb = (dbFile) => {
       }
     }
   }
-  // v8: model refs — `model` now stores "<provider>:<model>". Seeds the
-  // `default` provider only if the providers table is empty (one-time; a
-  // later wipe stays wiped) and re-points bare model names to
-  // `default:<model>` (names already containing ':' are left alone).
-  // Installs running their LLM elsewhere just re-point `default` in the web
-  // UI — the sessions' refs only name `default`, so they follow.
+  // v8: `model` now stores "<provider>:<model>". Seeds the `default` provider only
+  // if the table is empty (one-time; a later wipe stays wiped) and re-points bare
+  // model names to `default:<model>` — re-pointing `default` in the UI moves all those sessions with it.
   if (v < 8) {
     const seeded = db.prepare('SELECT 1 FROM providers LIMIT 1').get();
     if (!seeded)

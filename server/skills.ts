@@ -4,9 +4,8 @@ import { join } from 'node:path';
 import { config } from './config.ts';
 import { log } from './util.ts';
 
-// Built-in skills, seeded into <home>/skills/<name>/ on first run — the user
-// can edit or delete the seeded files freely; they are only (re)created when
-// missing.
+// Built-in skills, seeded into <home>/skills/<name>/ when missing — the user
+// can edit or delete the seeded files freely.
 const INIT_SKILL = `---
 name: init
 description: Explore the project and write an AGENTS.md.
@@ -105,9 +104,8 @@ const parseFrontmatter = (text) => {
   return meta;
 };
 
-// Walk one skill root: each subdirectory holding a SKILL.md with a
-// description is a skill. First root to claim a name wins — call roots in
-// precedence order.
+// Walk one skill root: each subdirectory with a SKILL.md + description is a
+// skill; the first root to claim a name wins (call roots in precedence order).
 const scanRoot = (root, skills) => {
   let entries;
   try {
@@ -130,8 +128,7 @@ const scanRoot = (root, skills) => {
   }
 };
 
-// Skills the model can load via read_file, highest precedence first:
-// project (<cwd>/.agents/skills) → user (~/.agents/skills) → clown home (<home>/skills).
+// Skills the model can load via read_file, highest precedence first: project (<cwd>/.agents/skills) → user (~/.agents/skills) → home (<home>/skills).
 export const scanSkills = (cwd) => {
   const skills = new Map();
   scanRoot(join(cwd, '.agents', 'skills'), skills);

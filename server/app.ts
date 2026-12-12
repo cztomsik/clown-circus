@@ -14,19 +14,17 @@ export const buildApp = ({ manager }) => {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
   app.disable('x-powered-by');
-  // The web UI (bundle + stylesheet) is rebuilt by `npm run build` without a
-  // content hash, so a cached copy can be stale after a rebuild: never let
-  // the browser hold onto them.
+  // The web UI assets are rebuilt without a content hash, so a cached copy can
+  // be stale after a rebuild: never let the browser hold onto them.
   app.use((req, res, next) => {
     if (req.path === '/' || req.path.startsWith('/vendor/')) res.setHeader('Cache-Control', 'no-cache');
     next();
   });
   app.use(express.static(WEBUI_DIR));
 
-  // A write that lands after the client is gone (a live `event`, the heartbeat,
-  // or a destroyed session's wind-down) would throw ERR_STREAM_WRITE_AFTER_END;
-  // inside an emitter listener or interval callback that throw is uncaught and
-  // crashes the process, so skip it.
+  // A write after the client is gone throws ERR_STREAM_WRITE_AFTER_END; in an
+  // emitter listener / interval callback that throw is uncaught and crashes the
+  // process, so guard every write.
   const sseWrite = (res, str) => { if (res.writable && !res.writableEnded) res.write(str); };
   const sseFrame = (res, rec) =>
     sseWrite(res, `id: ${rec.seq}\nevent: ${rec.event}\ndata: ${JSON.stringify(rec.data)}\n\n`);
@@ -42,8 +40,7 @@ export const buildApp = ({ manager }) => {
       port: config.port,
     }));
 
-  // LLM providers (OpenAI-compatible endpoints) stored in the DB. API keys
-  // are write-only: every response carries `has_key`, never the key.
+  // LLM providers (OpenAI-compatible endpoints); keys are write-only — see providers.ts.
   app.get('/providers', (req, res) => res.json({ data: providers.list() }));
 
   app.post('/providers', (req, res) => res.status(201).json(providers.create(req.body ?? {})));
@@ -55,17 +52,15 @@ export const buildApp = ({ manager }) => {
 
   app.put('/providers/:id', (req, res) => res.json(providers.update(req.params.id, req.body ?? {})));
 
-  // A plain delete: sessions keep their model refs, which simply stop
-  // resolving (a create/send on one 400s until re-picked).
+  // A plain delete: sessions keep their model refs, which stop resolving until re-picked.
   app.delete('/providers/:id', (req, res) => {
     providers.remove(req.params.id);
     res.status(204).end();
   });
 
   // --- 7.2 Sessions ---------------------------------------------------------
-  // Every run-starting request (create, send) must pin model + reasoning_effort.
-  // `model` is the ref "<provider>:<model>"; resolveRef 400s a malformed ref
-  // and 404s an unknown provider, before the session exists / the busy check.
+  // Every run-starting request (create, send) must pin model + reasoning_effort;
+  // resolveRef 400s a malformed ref and 404s an unknown provider, before the busy check.
   const requireModelEffort = (body) => {
     const model = body?.model;
     if (typeof model !== 'string' || model === '') throw new HttpError(400, 'bad_request', 'model is required');
@@ -77,9 +72,8 @@ export const buildApp = ({ manager }) => {
 
   app.get('/sessions', (req, res) => {
     const { archived } = req.query;
-    // Boolean flag: ?archived (true/1) → include archived sessions; absent or
-    // "false"/"0" → non-archived only (the default). The web UI fetches with the
-    // flag on and splits archived/non-archived client-side.
+    // ?archived (true/1) includes archived sessions; absent/"false" → non-archived only.
+    // The web UI always fetches with the flag on and splits client-side.
     const includeArchived = archived === 'true' || archived === '1';
     res.json(manager.list({ includeArchived }));
   });
@@ -187,8 +181,7 @@ export const buildApp = ({ manager }) => {
     res.status(202).json(started(s));
   });
 
-  // Archive / unarchive: a metadata-only flag (allowed while running).
-  // Archived sessions persist but are hidden from the default GET /sessions.
+  // Archive / unarchive: a metadata-only flag (allowed while running), hidden from the default list.
   app.post('/sessions/:id/archive', (req, res) => {
     const s = manager.require(req.params.id);
     s.setArchived(true);
@@ -201,9 +194,7 @@ export const buildApp = ({ manager }) => {
     res.json({ id: s.row.id, archived: false });
   });
 
-  // Fork the session: a new session with the same cwd/model and a deep copy of
-  // the transcript (rolled back to the last user turn). Allowed while the
-  // source is running — the copy is independent. Returns the new session.
+  // Fork: a new session with the source's cwd/model + a deep transcript copy (allowed while running).
   app.post('/sessions/:id/fork', (req, res) => {
     const s = manager.fork(req.params.id);
     res.status(201).json(s.detail());
@@ -222,20 +213,16 @@ export const buildApp = ({ manager }) => {
 
     if (req.query.ping === 'true' || req.query.ping === '1') sseFrame(res, { seq: 0, event: 'pong', data: {} });
 
-    // Replay only on resume (reconnect carries ?since / Last-Event-ID). A fresh
-    // connection already has full state from GET /sessions/:id, so replaying the
-    // ring buffer would resend the whole run history and make the UI re-render /
-    // flicker its status through every past transition.
+    // Replay only on resume (?since / Last-Event-ID): a fresh connection already
+    // has full state, and resending the ring would replay the whole run history.
     const sinceRaw = req.query.since ?? req.headers['last-event-id'];
     if (sinceRaw !== undefined && sinceRaw !== '') {
       const since = Number(sinceRaw) || 0;
       const recs = s.eventsSince(since);
       if (recs[0]?.seq > since + 1) {
-        // Gap: the ring no longer covers the client's backlog. Granular
-        // `message` events can't be partially replayed without desyncing the
-        // transcript, so send the full transcript once — a synthetic `history`
-        // event at the current seq (the client replaces its state; everything
-        // in the ring is already contained in it, so no ring replay follows).
+        // Gap: the ring no longer covers the client's backlog, and granular
+        // `message` events can't be partially replayed — send the full transcript
+        // as a synthetic `history` event (it contains the ring, so no ring replay follows).
         sseFrame(res, { seq: s.seq, event: 'history', data: { messages: s.messages } });
       } else {
         for (const rec of recs) sseFrame(res, rec);

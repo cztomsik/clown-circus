@@ -16,9 +16,8 @@ const obj = (properties, required) => ({ type: 'object', properties, required })
 
 const isUtf8 = (buf) => buf.equals(Buffer.from(buf.toString('utf8'), 'utf8'));
 
-// Magic-byte image detection. The MIME set is the one the LLM backend is
-// guaranteed to decode — the same set the web UI sends as composer
-// attachments (webui/image.ts). Returns the MIME, or null for non-images.
+// Magic-byte image detection: the MIME set the LLM backend is guaranteed to
+// decode (the same set the web UI sends, webui/image.ts). Returns the MIME or null.
 const IMAGE_MAGIC = [
   { mime: 'image/png', test: (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
   { mime: 'image/jpeg', test: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
@@ -92,8 +91,7 @@ const killTree = (child) => {
   try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
 };
 
-// Every spawned command — in-flight or backgrounded past the timeout — so
-// the server can kill their trees on shutdown instead of orphaning them.
+// Every spawned command — in-flight or backgrounded — so shutdown can kill their trees, not orphan them.
 const live = new Map(); // pid → ChildProcess
 export const killAllChildren = () => {
   for (const child of live.values()) killTree(child);
@@ -103,11 +101,9 @@ export const killAllChildren = () => {
 const runCommand = (ctx, args) =>
   new Promise((res) => {
     const cwd = args.cwd ? resolve(ctx.cwd, args.cwd) : ctx.cwd;
-    // `stdin: 'ignore'` so commands that read stdin (prompts, `cat`, npm
-    // questions) get EOF immediately instead of hanging on input that never
-    // arrives. We only ever capture stdout/stderr. `detached: true` makes the
-    // child lead its own process group (+ session) so the whole tree can be
-    // group-killed and terminal signals to the server can't reach it.
+    // `stdin: 'ignore'` so commands reading stdin get EOF, not a hang; we only
+    // capture stdout/stderr. `detached: true` makes the child lead its own
+    // process group, so the whole tree can be group-killed (see killTree).
     const child = spawn('sh', ['-c', args.command], { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     if (child.pid) live.set(child.pid, child);
     let out = '';
@@ -175,10 +171,9 @@ const runCommand = (ctx, args) =>
       code = c ?? 0;
       sig = s;
       if (done) return;
-      // The command itself is done, but `close` (all stdio closed) may be
-      // deferred indefinitely if it backgrounded a grandchild that inherited
-      // the pipes. Finalize on `close` (exact drain) or after a short grace
-      // period to flush trailing output, whichever comes first.
+      // The command is done, but `close` may be deferred indefinitely if a
+      // grandchild inherited the pipes — finalize on `close` or after a short
+      // grace period to flush trailing output, whichever comes first.
       drainTimer = setTimeout(() => finish(render()), DRAIN_MS);
     });
     child.on('close', () => {
@@ -187,9 +182,7 @@ const runCommand = (ctx, args) =>
     });
   });
 
-// The todo list is a user-visible markdown string (see prompt.ts for the
-// checkbox convention). The tool is a no-op: the tool call's presence in the
-// transcript IS the todo list — the web UI derives it from messages.
+// The todo list is a user-visible markdown string (see prompt.ts); the tool is a no-op — the call's presence in the transcript IS the list (the web UI derives it from messages).
 const writeTodos = (_ctx, _args) => 'Todos updated';
 
 // --- Registration -----------------------------------------------------------

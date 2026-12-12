@@ -4,9 +4,8 @@ import { HttpError } from './errors.ts';
 import { db } from './db.ts';
 
 // SessionManager: the multi-session registry. Loads every session from the DB
-// into memory at startup (resetting any in-flight status to idle), and owns
-// create/list/get/delete + persist-on-change. The in-memory map is the hot
-// state; the DB mirrors it as the system of record.
+// at startup (in-flight status -> idle), owns create/list/get/delete +
+// persist-on-change; the in-memory map is the hot state, the DB the record.
 export class SessionManager {
   sessions: Map<string, Session>;
   constructor() {
@@ -21,12 +20,10 @@ export class SessionManager {
       bySession.get(r.session_id).push(r);
     }
     for (const row of db.allSessions()) {
-      // An in-flight loop can't survive a restart: running/stopped -> idle,
-      // and a crash mid-tool-batch leaves a dangling tool_call tail the LLM
-      // 400s on — settle() strips it (the same case fork() handles).
+      // An in-flight loop can't survive a restart: running/stopped -> idle; a
+      // crash mid-tool-batch leaves a dangling tool_call tail — settle() strips it.
       const status = row.status === 'running' || row.status === 'stopped' ? 'idle' : row.status;
-      // The session owns (mutates) its row object, so hand it a fresh copy;
-      // !! normalizes SQLite's 0/1 to the boolean the API emits.
+      // Fresh row copy (the session owns + mutates it); !! normalizes SQLite's 0/1.
       const s = new Session({ row: { ...row, status, archived: !!row.archived }, transcript: bySession.get(row.id) ?? [] });
       s.settle();
       this.sessions.set(s.row.id, s);
@@ -55,16 +52,10 @@ export class SessionManager {
     return s;
   }
 
-  // Fork a session: a new session with the source's row fields (cwd, model,
-  // reasoning_effort, archived, title — a fork continues the same
-  // conversation), fresh id/timestamps, idle status, last_error cleared,
-  // total_tokens reset, and a deep copy of the transcript (the JSON
-  // round-trip in importTranscript makes the copy fully independent of the
-  // source's message objects). Allowed while the source is running: if the
-  // copy ends mid-turn (an assistant tool_calls whose tool results have not
-  // all arrived yet — an invalid LLM transcript), settle() strips that
-  // message and its partial results; completed transcripts are copied
-  // verbatim.
+  // Fork: a new session with the source's row fields (cwd, model, … — a fork
+  // continues the same conversation), fresh id/timestamps, idle, and a deep
+  // copy of the transcript (importTranscript's JSON round-trip). Allowed while
+  // the source is running — settle() fixes a mid-turn copy.
   fork(id) {
     const src = this.require(id);
 

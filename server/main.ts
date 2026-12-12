@@ -15,8 +15,7 @@ const WEBUI_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'webui');
 
 const main = () => {
   seedBuiltinSkills(); // create <home>/skills/<name>/SKILL.md for each built-in on first run
-  // The web UI assets are pre-built into webui/vendor/ by `npm run build`;
-  // the API works without them, but the UI shell would 404 its assets.
+  // The web UI assets are pre-built into webui/vendor/ by `npm run build`; the API works without them, but the UI shell would 404.
   for (const f of ['bundle.js', 'tailwind.css']) {
     if (!existsSync(join(WEBUI_DIR, 'vendor', f))) logWarn(`webui/vendor/${f} missing — run 'npm run build'`);
   }

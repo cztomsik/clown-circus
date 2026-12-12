@@ -15,10 +15,8 @@ const textOf = (content) => {
   return '';
 };
 
-// Index of the (N+1)-th assistant message — the exclusive boundary of the first
-// N turns (an assistant message + the tool results it triggers), or
-// messages.length when there are fewer. Keying on assistant keeps the cut on a
-// turn seam so a trimmed turn's tool results are never orphaned.
+// Exclusive boundary of the first N turns: the (N+1)-th assistant message, or
+// messages.length when there are fewer — cutting on a turn seam never orphans a trimmed turn's tool results.
 const turnBoundary = (messages, n) => {
   let seen = 0;
   for (let i = 0; i < messages.length; i++) {
@@ -52,8 +50,7 @@ export class Session {
   events: any[];
 
   constructor({ row, transcript = [] }) {
-    // Callers pass a fresh row (create/_load/fork); the session owns it and
-    // mutates it in place.
+    // Callers pass a fresh row (create/_load/fork); the session owns + mutates it.
     this.row = row;
     this.messages = [
       { role: 'system', content: buildSystemPrompt(this.row.cwd) },
@@ -89,8 +86,7 @@ export class Session {
     return { ...this.meta(), messages: this.messages };
   }
 
-  // Upsert the row, bumping last_activity — a persist IS activity. Pass
-  // `touch: false` for writes that aren't (e.g. the startup status reload).
+  // Upsert the row, bumping last_activity — a persist IS activity; `touch: false` for writes that aren't (startup reload).
   persist(touch = true) {
     if (this.destroyed) return; // a deleted session must not resurrect its row
     if (touch) this.row.last_activity = new Date().toISOString();
@@ -99,8 +95,7 @@ export class Session {
 
   // --- Transcript edits (memory + DB + SSE in one place) --------------------
 
-  // Append a message: push, DB row, `message` SSE event, persist. The system
-  // prompt is never appended — it is derived and lives only in memory.
+  // Append a message: push, DB row, `message` SSE event, persist.
   append(msg) {
     if (this.destroyed) return; // a deleted session's wind-down must not (re)insert rows
     const id = db.insertMessage(this.row.id, JSON.stringify(msg));
@@ -110,8 +105,7 @@ export class Session {
     this.persist();
   }
 
-  // Strip the trailing assistant/tool run (a run's tail, down to the last
-  // user message); the system prompt is never touched.
+  // Strip the trailing run (assistant/tool messages back to the last user message).
   popTrailing() {
     let start = this.messages.length;
     while (start > 1 && (this.messages[start - 1].role === 'assistant'
@@ -123,9 +117,8 @@ export class Session {
     return this.removeRange(i, this.messages.length);
   }
 
-  // Remove messages[start..end) — memory + DB. `start` is clamped so the system
-  // prompt (index 0) is never removed. The single removal path: popTrailing,
-  // truncateTo, and clear all delegate here.
+  // Remove messages[start..end) from memory + DB — the single removal path;
+  // `start` is clamped at 1 so the system prompt (index 0) survives.
   removeRange(start, end) {
     start = Math.max(start, 1);
     const gone = this.messages.splice(start, end - start).map((m) => m.id);
@@ -133,8 +126,7 @@ export class Session {
     return gone;
   }
 
-  // Append a deep copy of `msgs` (memory + DB, no events) — a forked transcript
-  // must be fully independent of the source's message objects.
+  // Append deep copies of `msgs` (memory + DB, no events) — a forked transcript is independent of the source's objects.
   importTranscript(msgs) {
     for (const m of msgs) {
       const copy = JSON.parse(JSON.stringify(m)); // round-trip = deep copy
@@ -148,8 +140,7 @@ export class Session {
     this.emit('history', { messages: this.messages });
   }
 
-  // Tell the client which messages were deleted (by rowid); a no-op edit emits
-  // nothing (the client is already in sync).
+  // Tell the client which messages were deleted (by rowid); a no-op edit emits nothing.
   emitRemove(ids) {
     if (ids.length) this.emit('remove', { ids });
   }
@@ -177,15 +168,13 @@ export class Session {
   setStatus(status) {
     const changed = this.row.status !== status;
     this.row.status = status;
-    // last_error rides along so the client's banner updates on the transition
-    // itself, not on a later re-fetch.
+    // last_error rides along so the client's banner updates on the transition, not on a later re-fetch.
     if (changed) this.emit('status', { status, last_error: this.row.last_error });
     this.persist();
   }
 
-  // Clear last_error (it described the removed tail) and settle the status back
-  // to idle — unless a stop is in flight, where the loop's wind-down is
-  // authoritative.
+  // Clear last_error (it described the removed tail) and settle to idle —
+  // unless a stop is in flight, where the loop's wind-down is authoritative.
   settleIdle() {
     this.row.last_error = null;
     if (!this.running) this.setStatus('idle');
@@ -217,15 +206,13 @@ export class Session {
     this.row.model = model;
     this.row.reasoning_effort = reasoningEffort;
     this.persist();
-    // The first user message titles the session — set here (not appendUser) so
-    // compact's prompts can't claim it; image-only sends yield no title.
+    // The first user message titles the session — set here (not appendUser) so compact's prompts can't claim it.
     if (!this.row.title) this.row.title = makeTitle(text) || null;
     this.appendUser(text);
     void this.run();
   }
 
-  // Drive the loop for the current transcript; the live Loop is held on `loop`
-  // for the run's duration (null when idle).
+  // Drive the loop; the live Loop is held on `loop` for the run's duration (null when idle).
   async run() {
     this.loop = new Loop(this);
     await this.loop.run();
@@ -239,10 +226,8 @@ export class Session {
     void this.run();
   }
 
-  // Truncate to just before the LAST assistant message, then re-run. Unlike
-  // retry() (back to the last user message), this also strips a poisoned
-  // mid-turn assistant followed by tool results + a user nudge that
-  // popTrailing() can't reach.
+  // Truncate to just before the LAST assistant message, then re-run — unlike
+  // retry() (back to the last user message), this also strips a poisoned mid-turn assistant.
   retryTurn() {
     this.assertIdle();
     const i = this.messages.findLastIndex((m) => m.role === 'assistant');
@@ -252,10 +237,9 @@ export class Session {
     void this.run();
   }
 
-  // Roll a mid-turn transcript back to a valid boundary: if the trailing
-  // assistant tool_calls aren't all answered (a copy taken while running), strip
-  // that message and its partial results — invalid to send to the LLM.
-  // Completed transcripts are untouched.
+  // Roll a mid-turn transcript back to a valid boundary: a trailing assistant
+  // message with unanswered tool_calls is stripped with its partial results (a
+  // dangling tool_call 400s the LLM). The fix for mid-batch stops, crash restarts, and fork copies. Completed transcripts are untouched.
   settle() {
     let i = this.messages.length - 1;
     while (i >= 0 && this.messages[i].role === 'tool') i--;
@@ -285,10 +269,8 @@ export class Session {
     return undone;
   }
 
-  // Strip the last tool-calling turn (its assistant tool_calls + the results
-  // answering it) WITHOUT re-running — the editing sibling of retryTurn().
-  // Repeated calls walk backwards one turn at a time. Same stop/settle rules
-  // as undo().
+  // Strip the last tool-calling turn (assistant tool_calls + its results) WITHOUT
+  // re-running — the editing sibling of retryTurn(); repeated calls walk back one turn at a time.
   undoTurn() {
     this.stop();
     const i = this.messages.findLastIndex((m) => m.role === 'assistant' && m.tool_calls?.length);
@@ -303,9 +285,8 @@ export class Session {
 
   clear() {
     this.stop();
-    // Truncate in place (keep array identity) so an in-flight `next()` can't
-    // strand a stale append. Re-derives the system prompt, drops the title,
-    // and settles (settleIdle).
+    // Truncate in place (keep array identity) so an in-flight `next()` can't strand
+    // a stale append; also re-derives the system prompt, drops the title, settles.
     this.row.title = null;
     this.removeRange(1, this.messages.length);
     this.messages[0] = { role: 'system', content: buildSystemPrompt(this.row.cwd) };
@@ -314,11 +295,9 @@ export class Session {
     this.persist();
   }
 
-  // Trim in place, keeping the last `k` turns: in every earlier turn, truncate
-  // bulky tool results to a marker and strip the chain-of-thought. Only tool
-  // results and CoT go — user text, assistant text, and tool-call invocations
-  // are preserved. `k` > the turn count is a no-op, `k` = 0 trims all.
-  // Idempotent; like clear/undo, stops a running loop first and settles.
+  // Trim in place, keeping the last `k` turns: earlier turns lose bulky tool
+  // results (→ marker) and chain-of-thought; everything else is preserved.
+  // `k` > the turn count is a no-op, `k` = 0 trims all. Idempotent; stops + settles like clear/undo.
   trim(k) {
     this.stop();
     const n = Math.max(0, countTurns(this.messages) - k); // turns to trim
@@ -352,15 +331,13 @@ export class Session {
     return { keep: k, trimmed: n, truncatedResults, reasoningRemoved };
   }
 
-  // Flag archived (metadata-only, allowed while running). Archived sessions
-  // persist but are hidden from the default `GET /sessions` list.
+  // Flag archived (metadata-only, allowed while running) — hidden from the default `GET /sessions` list.
   setArchived(archived) {
     this.row.archived = !!archived;
     this.persist();
   }
 
-  // Summarize-then-replace compaction. Synchronous so assertIdle() (409)
-  // propagates to the HTTP layer.
+  // Summarize-then-replace compaction; synchronous so assertIdle() (409) propagates to HTTP.
   compact() {
     this.assertIdle();
     this.compacting = true;

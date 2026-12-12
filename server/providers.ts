@@ -1,12 +1,9 @@
 // LLM providers: named OpenAI-compatible endpoints (llama.cpp, vLLM,
-// OpenRouter, …) stored in the `providers` table. The id IS the provider's
-// name (^[A-Za-z0-9_]+$) and is immutable — sessions pin a model ref
-// `<id>:<model>` (one string naming both the endpoint and the model) that
-// llm.ts resolves into a provider row only right before each request, so
-// there is no per-session provider column to keep in sync.
-//
-// API keys are write-only: `mask` strips `api_key` from every response, so
-// the key never leaves the server (clients see `has_key` instead).
+// OpenRouter, …) in the `providers` table. The id IS the name (^[A-Za-z0-9_]+$,
+// immutable) — sessions pin a model ref `<id>:<model>` that llm.ts resolves to
+// a row only at request time, so there is no per-session provider column.
+// API keys are write-only: `mask` strips `api_key` from every response
+// (clients see `has_key`).
 
 import { db } from './db.ts';
 import { HttpError } from './errors.ts';
@@ -20,9 +17,7 @@ const mask = (p) => ({
   created_at: p.created_at,
 });
 
-// The id IS the name: letters/digits/underscore only. It becomes the
-// provider part of the model refs sessions pin, so it must stay path- and
-// split-safe (no ':', no '/', no spaces).
+// The id IS the name and the provider part of model refs: path- and split-safe (no ':', '/', spaces).
 const NAME_RE = /^[A-Za-z0-9_]+$/;
 const normName = (v) => {
   const s = typeof v === 'string' ? v.trim() : '';
@@ -36,8 +31,7 @@ const normUrl = (v) => {
   return s.replace(/\/+$/, '');
 };
 
-// A string sets the key; null/'' clears it. (Absent = keep — handled by
-// callers, which only pass through fields present in the request body.)
+// A string sets the key, null/'' clears it; absent = keep (callers pass through only present fields).
 const normKey = (v) => {
   if (v == null || v === '') return null;
   if (typeof v !== 'string') throw new HttpError(400, 'bad_request', 'api_key must be a string or null');
@@ -56,10 +50,8 @@ const get = (id) => {
   return p;
 };
 
-// A model ref `<provider>:<model>`: well-formed (400) and the provider part
-// must name a stored provider (404). The routes use it to validate a ref
-// before pinning it on a session; llm.ts resolves refs the same way at
-// request time (with friendlier errors for runs).
+// Validate a model ref: well-formed (400) and the provider part names a stored
+// provider (404). llm.ts re-resolves refs per request (with friendlier run errors).
 const resolveRef = (ref) => {
   const s = String(ref ?? '');
   const sep = s.indexOf(':');
@@ -82,9 +74,8 @@ const create = (body: any = {}) => {
   return mask(p);
 };
 
-// Partial update: only fields present in the body change (api_key: null
-// clears the key). The id IS the name, so it is immutable — renaming a
-// provider would rewrite every session's model ref.
+// Partial update: only fields present in the body change (api_key: null clears).
+// The id is immutable — renaming would rewrite every session's model ref.
 const update = (id: string, body: any = {}) => {
   const p = get(id);
   const next = {
@@ -98,9 +89,8 @@ const update = (id: string, body: any = {}) => {
   return mask(next);
 };
 
-// A plain delete: sessions keep their model refs, which simply stop
-// resolving — the web UI shows the gone provider as a distinct state and a
-// run on such a session errors until the user picks a model again.
+// A plain delete: sessions keep their model refs, which simply stop resolving
+// until the user picks a model again (the UI shows the gone provider distinctly).
 const remove = (id) => {
   get(id);
   db.providerDelete(id);
