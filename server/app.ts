@@ -1,11 +1,12 @@
 import express from 'express';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { HttpError, mapError } from './errors.ts';
 import { config } from './config.ts';
 import { listModels } from './llm.ts';
 import { providers } from './providers.ts';
+import { logWarn } from './util.ts';
 
 const HEARTBEAT_MS = 15000;
 const WEBUI_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'webui');
@@ -20,6 +21,10 @@ export const buildApp = ({ manager }) => {
     if (req.path === '/' || req.path.startsWith('/vendor/')) res.setHeader('Cache-Control', 'no-cache');
     next();
   });
+  // The web UI assets are pre-built into webui/vendor/ by `npm run build`; the API works without them, but the UI shell would 404.
+  for (const f of ['bundle.js', 'tailwind.css']) {
+    if (!existsSync(join(WEBUI_DIR, 'vendor', f))) logWarn(`webui/vendor/${f} missing — run 'npm run build'`);
+  }
   app.use(express.static(WEBUI_DIR));
 
   // A write after the client is gone throws ERR_STREAM_WRITE_AFTER_END; in an

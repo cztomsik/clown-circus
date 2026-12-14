@@ -71,7 +71,7 @@ export class Loop {
 
   end(status, error) {
     this.running = false;
-    if (error !== undefined) this.session.row.last_error = error;
+    this.session.row.last_error = error;
     this.session.setStatus(status);
   }
 
@@ -149,12 +149,6 @@ export class Loop {
   }
 
   toolContext() {
-    const session = this.session;
-    return {
-      cwd: session.row.cwd,
-      signal: this.signal,
-      timeoutMs: config.timeoutMs,
-      emit: (e, d) => session.emit(e, d),
-    };
+    return { cwd: this.session.row.cwd, signal: this.signal };
   }
 }
