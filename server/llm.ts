@@ -48,7 +48,11 @@ const llmRequest = (method, url, { headers = {}, body = undefined, timeoutMs, si
       signal?.removeEventListener('abort', onStop);
       fn();
     };
-    const req = (u.protocol === 'https:' ? https : http).request(u, { method, headers, agent: false }, (res) => {
+    // node:http defaults to `Transfer-Encoding: chunked` when no content-length
+    // is set — fetch/undici always sent one, and naive provider servers (ds4)
+    // can't parse chunked bodies. Set it explicitly.
+    const hdrs = body ? { ...headers, 'content-length': Buffer.byteLength(body) } : headers;
+    const req = (u.protocol === 'https:' ? https : http).request(u, { method, headers: hdrs, agent: false }, (res) => {
       resStarted = true;
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
