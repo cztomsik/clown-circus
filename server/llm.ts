@@ -1,31 +1,15 @@
 // Thin OpenAI-compatible chat client: `${base_url}/v1/...`, optional Bearer key.
-// Node's fetch (undici) bakes in a 300s headers/body timeout that init options
-// cannot override, so the global dispatcher is patched (below): only our own
-// timeoutMs (-> LlmError 'timeout') or a user stop (-> 'aborted') can end a request.
+// Built on node:http(s), not fetch: undici bakes in 300s headers/body timeouts
+// that options can't override, and turning them off means patching the global
+// dispatcher's internals — fragile across Node upgrades. node:http has no such
+// defaults, so only our own timeoutMs (-> LlmError 'timeout') or a user stop
+// (-> 'aborted') can end a request, and they apply for the whole response,
+// body included.
 
+import http from 'node:http';
+import https from 'node:https';
 import { providers } from './providers.ts';
-import { log, logWarn } from './util.ts';
-
-// Patches the builtin global dispatcher's 300s headers/body timeouts to 0 (see
-// above). The dispatcher is lazily created by the first fetch — a `data:` URL
-// materializes it synchronously, without touching the network.
-let patchedDispatcher = false;
-const patchGlobalDispatcher = () => {
-  if (patchedDispatcher) return;
-  patchedDispatcher = true;
-  fetch('data:text/plain,').catch(() => {});
-  const d = globalThis[Symbol.for('undici.globalDispatcher.1')];
-  const kOptions = d && Object.getOwnPropertySymbols(d).find(
-    (s) => d[s] && typeof d[s] === 'object' && 'maxOrigins' in d[s],
-  );
-  if (!kOptions) {
-    logWarn('[llm] could not find the fetch dispatcher options; undici defaults (300s headers/body timeout) remain active');
-    return;
-  }
-  d[kOptions].headersTimeout = 0; // 0 = disabled; applied to clients created afterwards
-  d[kOptions].bodyTimeout = 0;
-};
-patchGlobalDispatcher(); // before the first real fetch
+import { log } from './util.ts';
 
 export class LlmError extends Error {
   kind: string; // 'aborted' | 'timeout' | 'unavailable' | 'http'
@@ -41,6 +25,47 @@ const headers = (apiKey) => {
   return h;
 };
 
+// One JSON request to a provider endpoint. Resolves with { status, text };
+// rejects with LlmError — 'timeout'/'aborted' if the deadline or stop fires
+// first (they win over any concurrent socket error), 'unavailable' otherwise.
+// `agent: false`: a fresh socket per request, so no pooled connections linger
+// between runs or keep the process alive on shutdown.
+const llmRequest = (method, url, { headers = {}, body = undefined, timeoutMs, signal = undefined }) =>
+  new Promise<{ status: number; text: string }>((resolve, reject) => {
+    let u: URL;
+    try {
+      u = new URL(url);
+    } catch (err) {
+      return reject(new LlmError('unavailable', err.message));
+    }
+    let settled = false;
+    let aborted = null; // 'timeout' | 'aborted'
+    let resStarted = false;
+    const settle = (fn) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onStop);
+      fn();
+    };
+    const req = (u.protocol === 'https:' ? https : http).request(u, { method, headers, agent: false }, (res) => {
+      resStarted = true;
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => settle(() => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') })));
+      res.on('error', () => settle(() => reject(new LlmError(aborted ?? 'unavailable', aborted ?? 'connection dropped mid-response'))));
+    });
+    const onStop = () => { aborted = 'aborted'; req.destroy(); };
+    const onTimeout = () => { aborted = 'timeout'; req.destroy(); };
+    const timer = setTimeout(onTimeout, timeoutMs);
+    signal?.addEventListener('abort', onStop, { once: true });
+    req.on('error', (err) => settle(() => reject(new LlmError(aborted ?? 'unavailable', aborted ?? (resStarted ? 'connection dropped mid-response' : (err?.message ?? String(err)))))));
+    // Fallback in case a drop/destroy settles with no 'error' at all.
+    req.on('close', () => settle(() => reject(new LlmError(aborted ?? 'unavailable', aborted ?? (resStarted ? 'connection dropped mid-response' : 'connection closed')))));
+    if (body) req.write(body);
+    req.end();
+  });
+
 // The session's model ref `<provider>:<model>` → { provider, model }.
 // Splits on the FIRST colon — provider ids can't contain ':', model part may.
 // A bad or dangling ref throws a plain Error the run surfaces as last_error.
@@ -48,7 +73,7 @@ const resolveRef = (ref) => {
   if (!ref) throw new Error('no model pinned — pick one in the model picker');
   const sep = ref.indexOf(':');
   if (sep < 1 || sep === ref.length - 1)
-    throw new Error(`model "${ref}" is not a "<provider>:<model>" reference — pick one in the model picker`);
+    throw new Error(`model "${ref}" is not a "<provider>:<model>" reference — pick a model`);
   const id = ref.slice(0, sep);
   const provider = providers.find(id);
   if (!provider) throw new Error(`model "${ref}" names unknown provider "${id}" — pick a model`);
@@ -57,14 +82,9 @@ const resolveRef = (ref) => {
 
 // One chat completion. Stateless over a provider row — endpoint + key are
 // looked up per call, so provider edits take effect on the next request.
-// Aborting `signal` raises LlmError('aborted') (a clean stop, not an error).
 export const createCompletion = async ({ model, messages, tools, maxCompletionTokens, timeoutMs, signal, reasoningEffort }) => {
   if (signal?.aborted) throw new LlmError('aborted');
   const { provider, model: modelId } = resolveRef(model);
-  const ctrl = new AbortController();
-  const onStop = () => ctrl.abort('stop');
-  signal?.addEventListener('abort', onStop);
-  const timer = setTimeout(() => ctrl.abort('timeout'), timeoutMs);
 
   // Strip `id` (the rowid, the `remove` SSE event's filter key) — not part of the OpenAI shape.
   const body: Record<string, any> = {
@@ -75,28 +95,18 @@ export const createCompletion = async ({ model, messages, tools, maxCompletionTo
   if (tools?.length) body.tools = tools;
   body.reasoning_effort = reasoningEffort;
 
-  let res;
-  try {
-    res = await fetch(`${provider.base_url}/v1/chat/completions`, {
-      method: 'POST',
-      headers: headers(provider.api_key),
-      body: JSON.stringify(body),
-      signal: ctrl.signal,
-    });
-  } catch (err) {
-    if (ctrl.signal.aborted) throw new LlmError(ctrl.signal.reason === 'timeout' ? 'timeout' : 'aborted');
-    // undici wraps socket errors in a TypeError; surface the real one.
-    throw new LlmError('unavailable', err.cause?.message ?? err.message);
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', onStop);
-  }
-
-  if (!res.ok) throw new LlmError('http', `LLM responded ${res.status}: ${(await res.text()).slice(0, 500)}`);
+  const res = await llmRequest('POST', `${provider.base_url}/v1/chat/completions`, {
+    headers: headers(provider.api_key),
+    body: JSON.stringify(body),
+    timeoutMs,
+    signal,
+  });
+  if (res.status < 200 || res.status >= 300)
+    throw new LlmError('http', `LLM responded ${res.status}: ${res.text.slice(0, 500)}`);
 
   let data;
   try {
-    data = await res.json();
+    data = JSON.parse(res.text);
   } catch (err) {
     throw new LlmError('http', `LLM returned invalid JSON: ${err.message}`);
   }
@@ -108,14 +118,16 @@ export const createCompletion = async ({ model, messages, tools, maxCompletionTo
 };
 
 export const listModels = async (provider, timeoutMs = 10000) => {
-  const ctrl = AbortSignal.timeout(timeoutMs);
+  const res = await llmRequest('GET', `${provider.base_url}/v1/models`, {
+    headers: headers(provider.api_key),
+    timeoutMs,
+  });
+  if (res.status < 200 || res.status >= 300) throw new LlmError('http', `LLM responded ${res.status}`);
+  let data;
   try {
-    const res = await fetch(`${provider.base_url}/v1/models`, { headers: headers(provider.api_key), signal: ctrl });
-    if (!res.ok) throw new LlmError('http', `LLM responded ${res.status}`);
-    const data = await res.json();
-    return data.data ?? [];
+    data = JSON.parse(res.text);
   } catch (err) {
-    if (err instanceof LlmError) throw err;
-    throw new LlmError('unavailable', err.cause?.message ?? err.message);
+    throw new LlmError('unavailable', `LLM returned invalid JSON: ${err.message}`);
   }
+  return data.data ?? [];
 };

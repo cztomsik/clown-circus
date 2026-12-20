@@ -52,7 +52,7 @@ shapes, the code is the reference (`server/` routes, `webui/api.ts` client).
 - **Concurrency**: each `Session` has a single-flight `running` flag —
   run-starting calls (`send`/`retry`/`retry-turn`/`compact`/`init`) reject
   with `409 session_busy` while it is set. `stop` is **cooperative**
-  cancellation: a shared `AbortController` aborts the in-flight LLM `fetch`
+  cancellation: a shared `AbortController` aborts the in-flight LLM request
   and the `run_command` process group, and the loop checks it between turns
   and tool calls. Sessions are independent; a slow session never blocks
   others.
@@ -305,7 +305,7 @@ emit status=idle, done
   load, §4).
 - The loop ends when a turn has **no** tool calls; `total_tokens` is the
   last response's `usage.total_tokens`.
-- **Cancellation** (`stop`): abort the in-flight LLM `fetch`; `SIGKILL` the
+- **Cancellation** (`stop`): abort the in-flight LLM request; `SIGKILL` the
   `run_command` process group; check the signal at each turn and between
   tool calls. A tool that ignores the signal is the only thing that can
   delay a stop.

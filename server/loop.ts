@@ -77,7 +77,7 @@ export class Loop {
 
   // Assert the run hasn't been stopped; if it has, hand off to the
   // LlmError('aborted') funnel in run() — the same path next() uses when a
-  // stop lands mid-fetch — instead of special-casing the status.
+  // stop lands mid-request — instead of special-casing the status.
   assertNotStopped() {
     if (this.signal.aborted) throw new LlmError('aborted');
   }
@@ -100,7 +100,7 @@ export class Loop {
       // signal only after the response has already been received. Drop the
       // late turn instead of appending it: it would leave dangling tool_calls
       // and (worse) race a concurrent clear/undo that already rewrote the
-      // transcript. Treated as a clean stop, exactly like an aborted fetch.
+      // transcript. Treated as a clean stop, exactly like an aborted LLM call.
       // Checked before the token update so a dropped turn doesn't also clobber
       // total_tokens.
       this.assertNotStopped();
