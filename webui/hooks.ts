@@ -114,27 +114,72 @@ export const useModelsFor = (providerId) => {
   return { ...state, reload: () => setBump((b) => b + 1) };
 };
 
-// The open session's live view + its SSE subscription. `view` is the detail
-// object; `patch` merges a partial in, `setView` replaces it (select), `clear`
-// nulls it (delete). `refresh`/`onFlash` are passed in — not this hook's concerns.
-export const useSessionView = (current, { refresh, onFlash }) => {
+// The open session's live view + its SSE subscription. Every view is built by
+// the same generation: cancel the previous generation (close its stream),
+// `setView(null)` (never show the previous session's transcript mid-fetch),
+// fetch `GET /sessions/:id`, open SSE at the snapshot's `event_seq` (replaying
+// anything that landed while the fetch was in flight). Selection, a `refresh`
+// event, a dropped stream, and a 410 gap all funnel into one `reload()`.
+// Cancelled generations ignore their responses and events, so rapid switching
+// can't clobber. Fetch failure: 404 → flash + deselect; other errors retry
+// with backoff (a network blip must not close an open session).
+// `onLoaded` gets the raw detail once per successful generation load — the app
+// syncs newCwd/modelRef/effort from it (a callback, not a view-keyed effect).
+export const useSessionView = (current, { refresh, onFlash, onLoaded, onDeselect }) => {
   const [view, setView] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
   const patch = (p) => setView((v) => (v ? { ...v, ...p } : v));
   useEffect(() => {
-    if (!current) return;
-    return api.sessions.events(current, {
-      message: (d) => setView((v) => (v ? { ...v, messages: [...v.messages, d.message] } : v)),
-      history: (h) => patch({ messages: h.messages }),
-      remove: ({ ids }) => {
-        const drop = new Set(ids);
-        setView((v) => (v ? { ...v, messages: v.messages.filter((m) => !drop.has(m.id)) } : v));
-      },
-      status: (s) => { patch({ status: s.status, last_error: s.last_error }); refresh(); },
-      done: (d) => patch({ tokens: d.total_tokens }),
-      error: (err) => { patch({ status: 'error' }); onFlash(err.message); refresh(); },
-    });
-  }, [current]);
-  return { view, setView, patch, clear: () => setView(null) };
+    if (!current) { setView(null); return; }
+    let live = true;
+    let closeSse = null; // the api.sessions.events handle (a close() function)
+    let retryTimer = null;
+    let retryDelay = 1000;
+    const closeStream = () => { closeSse?.(); closeSse = null; };
+    const connect = (since) => {
+      closeStream();
+      closeSse = api.sessions.events(current, since, {
+        message: (d) => setView((v) => (v ? { ...v, messages: [...v.messages, d.message] } : v)),
+        remove: ({ ids }) => {
+          const drop = new Set(ids);
+          setView((v) => (v ? { ...v, messages: v.messages.filter((m) => !drop.has(m.id)) } : v));
+        },
+        status: (s) => { patch({ status: s.status, last_error: s.last_error }); refresh(); },
+        done: (d) => patch({ tokens: d.total_tokens }),
+        error: (err) => { patch({ status: 'error' }); onFlash(err.message); refresh(); },
+        // clear/trim/compact rewrote the transcript wholesale — new snapshot.
+        refresh: () => { closeStream(); reload(); },
+      }, () => {
+        // Dropped stream / 410 gap: no auto-reconnect — new snapshot.
+        if (live) { closeStream(); reload(); }
+      });
+    };
+    const load = async () => {
+      setView(null);
+      try {
+        const d = await api.sessions.get(current);
+        if (!live) return; // a cancelled generation's response can't clobber
+        setView({
+          id: d.id, cwd: d.cwd, model: d.model, status: d.status, last_error: d.last_error,
+          messages: d.messages, tokens: d.total_tokens,
+          archived: d.archived, title: d.title,
+        });
+        onLoaded(d);
+        retryDelay = 1000;
+        connect(d.event_seq);
+      } catch (err) {
+        if (!live) return;
+        if (err.code === 'not_found') { onFlash(err.message); onDeselect(); return; }
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => void load(), retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 10000);
+      }
+    };
+    void load();
+    return () => { live = false; clearTimeout(retryTimer); closeStream(); };
+  }, [current, reloadKey]);
+  return { view, patch };
 };
 
 // Composer image attachments: the thumbnail list + add/remove controls; `set`

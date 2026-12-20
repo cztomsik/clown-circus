@@ -71,11 +71,16 @@ and the constraints it must keep satisfying. Per-file source map:
   default) it is a borderless dim line — `Todos n/m — <in-progress task>`;
   expanded, the row becomes a bordered card with the list (`max-h-64`
   scroll).
-- **Live updates** — per-session `EventSource` on `/sessions/:id/events`:
-  `message` appends, `remove` filters out by rowid, `history` replaces the
-  transcript, `status` updates badge/banner/sidebar, `error` flashes a
-  banner, `done` updates the token count. `EventSource` auto-reconnects with
-  `Last-Event-ID` (SPEC §5.3).
+- **Live updates** — per-session `EventSource` on `/sessions/:id/events`,
+  always opened at the `event_seq` of the `GET /sessions/:id` snapshot the
+  view was built from: `message` appends, `remove` filters out by rowid,
+  `refresh` (clear/trim/compact) triggers a snapshot refetch, `status`
+  updates badge/banner/sidebar, `error` flashes a banner, `done` updates
+  the token count. No auto-reconnect: a dropped stream or `410
+  replay_gap` closes the stream and takes a new snapshot — the same
+  `reload` path as select — so a slow select can never clobber a newer one;
+  a `404` on the snapshot deselects, other fetch errors retry with backoff
+  (SPEC §5.3).
 - **Composer** — Enter sends, Shift+Enter newlines; autofocused on
   mount/session-change; auto-grows, scrolling past ~1/3 of the viewport.
   While running it looks faded but stays editable (type-ahead) — Enter

@@ -208,31 +208,34 @@ export const buildApp = ({ manager }) => {
   // --- 7.5 Events (SSE) -----------------------------------------------------
   app.get('/sessions/:id/events', (req, res) => {
     const s = manager.require(req.params.id);
+
+    // The resume rule, decided BEFORE the stream opens: a fresh connection
+    // (no since) streams live-only — the client loads full state from
+    // `GET /sessions/:id` and resumes at its `event_seq`; `since` at/past the
+    // current seq is live-only; if the ring still covers `since + 1`, the
+    // missed events replay; anything older is a gap the stream can't heal —
+    // 410, and the client takes a new snapshot (no in-band history frame: a
+    // live client can't desync, so rejection only ever happens on resume).
+    let recs = [];
+    const sinceRaw = req.query.since ?? req.headers['last-event-id'];
+    if (sinceRaw !== undefined && sinceRaw !== '') {
+      const since = Number(sinceRaw) || 0;
+      recs = s.eventsSince(since);
+      if (recs[0]?.seq > since + 1)
+        throw new HttpError(410, 'replay_gap', 'event backlog no longer covered — refetch the session');
+    }
+
     res.writeHead(200, {
       'content-type': 'text/event-stream',
       'cache-control': 'no-cache, no-transform',
       connection: 'keep-alive',
       'x-accel-buffering': 'no',
     });
-    sseWrite(res, 'retry: 3000\n\n');
-
-    if (req.query.ping === 'true' || req.query.ping === '1') sseFrame(res, { seq: 0, event: 'pong', data: {} });
-
-    // Replay only on resume (?since / Last-Event-ID): a fresh connection already
-    // has full state, and resending the ring would replay the whole run history.
-    const sinceRaw = req.query.since ?? req.headers['last-event-id'];
-    if (sinceRaw !== undefined && sinceRaw !== '') {
-      const since = Number(sinceRaw) || 0;
-      const recs = s.eventsSince(since);
-      if (recs[0]?.seq > since + 1) {
-        // Gap: the ring no longer covers the client's backlog, and granular
-        // `message` events can't be partially replayed — send the full transcript
-        // as a synthetic `history` event (it contains the ring, so no ring replay follows).
-        sseFrame(res, { seq: s.seq, event: 'history', data: { messages: s.messages } });
-      } else {
-        for (const rec of recs) sseFrame(res, rec);
-      }
-    }
+    // Flush the headers at once — without a body write they'd wait for the
+    // first event or heartbeat, delaying the browser's stream "open".
+    res.flushHeaders();
+    if (req.query.ping === 'true' || req.query.ping === '1') sseFrame(res, { seq: s.seq, event: 'pong', data: {} });
+    for (const rec of recs) sseFrame(res, rec);
 
     const onEvent = (rec) => sseFrame(res, rec);
     const onEnd = () => res.end();

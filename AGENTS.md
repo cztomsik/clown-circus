@@ -102,9 +102,12 @@ The non-obvious rules (full detail in [SPEC.md](SPEC.md)):
   session `cwd` and can reach anywhere the server process can; tool errors
   return to the model as text (loop continues).
 - **SSE**: one stream per session; every event carries a monotonic `id:`
-  (seq); `?since`/`Last-Event-ID` replay over a bounded ring (500) — a gap
-  the ring can't cover is healed with a synthetic `history`; a fresh
-  connection does not replay the backlog; 15 s `: keep-alive` heartbeat.
+  (seq, seeded from `Date.now()` per process). Full state has one source:
+  the `GET /sessions/:id` snapshot + its `event_seq`, the stream's resume
+  position — `?since` replays only while the bounded ring (500) still
+  covers it, an older gap is `410 replay_gap` (the client refetches);
+  bodyless `refresh` on clear/trim/compact triggers the same refetch; 15 s
+  `: keep-alive` heartbeat.
 - **Providers**: the model ref `<provider>:<model>` is resolved per request
   (provider edits apply on the next request; no per-session column). The
   provider `id` is immutable — it is inside every ref; deleting a provider

@@ -50,8 +50,6 @@ const App = () => {
     : (providers[0]?.id ?? null);
   const { ids: models, vision: visionModels, forProvider } = useModelsFor(listProvider);
   const [current, setCurrent] = useState(null);
-  const { view, setView, patch, clear } = useSessionView(current, { refresh, onFlash: flashMsg });
-  const { attachments, set: setAttachments, addFiles, removeAttachment } = useAttachments(flashMsg);
 
   // Per-session composer draft: keyed by session id (no session → null key,
   // which disables persistence — see useLocalStorage).
@@ -60,6 +58,37 @@ const App = () => {
   // Reasoning effort for the next call: client state like the model, default
   // 'medium', pre-filled from the open session on select().
   const [effort, setEffort] = useState('medium');
+
+  // The id we last wrote into the hash — our own hashchange echo is a no-op; only external navigation acts on it.
+  const hashIdRef = useRef(null);
+  // The session whose detail prefilled the picker + new-session cwd: an
+  // in-view reload (a `refresh` event) must not re-prefill — that would
+  // overwrite the user's mid-view picker choices.
+  const prefilledRef = useRef(null);
+
+  // Deselect: drop the hash (pushState, so back re-opens it) and clear the view
+  // (the view effect runs on current=null). Hash writes go through here, so a
+  // failed select never leaves a dead link.
+  const closeSession = () => {
+    hashIdRef.current = null;
+    prefilledRef.current = null;
+    if (location.hash) history.pushState(null, '', location.pathname + location.search);
+    setCurrent(null);
+  };
+
+  // Prefill from the open session's detail — cwd always, model/effort only on
+  // the first load per session (see prefilledRef).
+  const onLoaded = (d) => {
+    setNewCwd(d.cwd);
+    if (prefilledRef.current !== d.id) {
+      prefilledRef.current = d.id;
+      setModelRef(d.model ?? ''); // pre-fill the picker (an empty ref takes the first model once a list loads)
+      setEffort(d.reasoning_effort ?? 'medium');
+    }
+  };
+
+  const { view, patch } = useSessionView(current, { refresh, onFlash: flashMsg, onLoaded, onDeselect: closeSession });
+  const { attachments, set: setAttachments, addFiles, removeAttachment } = useAttachments(flashMsg);
   // The providers management modal (header plug button).
   const [showProviders, setShowProviders] = useState(false);
   const [sideOpen, setSideOpen] = useState(isWide);
@@ -122,38 +151,14 @@ const App = () => {
     if (s) setCollapsed((c) => (c.includes(s.cwd) ? c.filter((x) => x !== s.cwd) : c));
   }, [current]);
 
-  // The id we last wrote into the hash — our own hashchange echo is a no-op; only external navigation acts on it.
-  const hashIdRef = useRef(null);
-
-  // Deselect: clear the view and drop the hash (pushState, so back re-opens it).
-  // Hash writes go through here, so a failed select never leaves a dead link.
-  const closeSession = () => {
-    hashIdRef.current = null;
-    if (location.hash) history.pushState(null, '', location.pathname + location.search);
-    setCurrent(null);
-    clear();
-  };
-
-  const select = async (id) => {
+  // Select: the view hook owns the detail fetch + stream lifecycle — this is
+  // just the hash write, the state flip, the drawer collapse, and the list refresh.
+  const select = (id) => {
     if (!isWide()) setSideOpen(false); // on mobile, a tap on a session reveals the chat
     hashIdRef.current = id;
     if (location.hash !== `#/session/${id}`) location.hash = `#/session/${id}`;
     setCurrent(id);
     refresh();
-    try {
-      const d = await api.sessions.get(id);
-      setView({
-        id: d.id ?? id, cwd: d.cwd, model: d.model, status: d.status, last_error: d.last_error,
-        messages: d.messages, tokens: d.total_tokens,
-        archived: d.archived, title: d.title,
-      });
-      setNewCwd(d.cwd);
-      setModelRef(d.model ?? ''); // pre-fill the picker (an empty ref takes the first model once a list loads)
-      setEffort(d.reasoning_effort ?? 'medium');
-    } catch (err) {
-      flashMsg(err.message);
-      closeSession();
-    }
   };
 
   const onNew = async (cwd) => {
@@ -170,7 +175,7 @@ const App = () => {
         s = await api.sessions.create({ cwd, model: modelRef, reasoning_effort: effort, create: true });
       }
       await refresh();
-      await select(s.id);
+      select(s.id);
     } catch (err) { flashMsg(err.message); }
   };
 
@@ -184,19 +189,17 @@ const App = () => {
         // The `remove` SSE event strips the transcript — only this side effect
         // lands here: restore the popped user message into the composer.
         if (r?.undone) setInput(r.undone);
-      } else if (name === 'clear' || name === 'trim') {
-        // full-replace (`history`) edits: re-fetch the detail and re-render.
-        const d = await api.sessions.get(current);
-        patch({ status: d.status, last_error: d.last_error, messages: d.messages, tokens: d.total_tokens, title: d.title });
       } else if (name === 'archive' || name === 'unarchive') {
         // metadata-only flag: reflect it in the open view, refresh the list.
         patch({ archived: r.archived });
         refresh();
       } else if (name === 'fork') {
         // fork: the server returns the new session; jump to it so the branch continues (the source stays open).
-        await select(r.id);
+        select(r.id);
       } else {
-        // everything else (undo-turn, retry, retry-turn, init, compact): SSE updates the view; refresh the list.
+        // everything else (undo-turn, retry, retry-turn, init, compact, clear,
+        // trim): the stream updates the view (clear/trim's `refresh` event
+        // refetches the detail); refresh the list.
         refresh();
       }
     } catch (err) { flashMsg(err.message); }
@@ -267,7 +270,7 @@ const App = () => {
     const onHash = () => {
       const id = parseHash();
       if (id === hashIdRef.current) return; // echo of our own write
-      if (id) void select(id);
+      if (id) select(id);
       else if (hashIdRef.current !== null) closeSession();
     };
     window.addEventListener('hashchange', onHash);
@@ -279,7 +282,7 @@ const App = () => {
     if (current || !sessions.length) return;
     const id = parseHash();
     if (!id) return;
-    if (sessions.some((s) => s.id === id)) void select(id);
+    if (sessions.some((s) => s.id === id)) select(id);
     else { hashIdRef.current = null; history.replaceState(null, '', location.pathname + location.search); }
   }, [sessions, current]);
 

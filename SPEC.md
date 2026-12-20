@@ -76,7 +76,7 @@ Two things are **not stored**:
 
 - **System prompt** — derived from the session `cwd` at load and on `clear`
   (§7); lives in memory as `messages[0]`; included in `GET /sessions/:id`
-  and `history` events so the web UI can show it.
+  so the web UI can show it.
 - **Todos** — the web UI derives them from the last `write_todos` tool call
   in the transcript.
 
@@ -187,7 +187,7 @@ Base path `/`. All bodies/responses JSON except the SSE endpoint. Errors:
 | `GET` | `/config` | Read-only effective config (home, timeout_ms, host, port) |
 | `GET` | `/sessions` | List `SessionMeta[]`; `?archived` includes archived |
 | `POST` | `/sessions` | Create: `cwd` (absolute; optional `create: true` creates a missing dir recursively), `model` ref, `reasoning_effort` — all required → `201` |
-| `GET` | `/sessions/:id` | Full session: meta + `messages` (incl. the derived system prompt) |
+| `GET` | `/sessions/:id` | Full session: meta + `messages` (incl. the derived system prompt) + `event_seq` — the resume position for the live SSE stream (§5.3) |
 | `DELETE` | `/sessions/:id` | Stop + delete (memory + DB) |
 | `POST` | `/sessions/:id/messages` | Send: `message` (non-empty string, or non-empty content-part array with base64 data-URL images; JSON body limit 25 MB) + `model` + `reasoning_effort` → `202` (async run) |
 | `POST` | `/sessions/:id/stop` | Cooperatively abort the run → `200` (no-op if idle) |
@@ -225,25 +225,36 @@ is never logged.
 ### 5.3 SSE
 
 `GET /sessions/:id/events` — one `text/event-stream` per session. Every
-event carries a monotonic `id:` (per-session seq).
+event carries a monotonic `id:` (per-session seq, seeded from `Date.now()`
+per process so a stale cross-process `since` can never replay another
+process's ring).
 
 | Event | Data (JSON) | Emitted when |
 |-------|-------------|--------------|
 | `message` | `{ message: Message & { id } }` | Every appended message; `id` is its rowid (the derived system prompt is row-less and never appears) |
 | `remove` | `{ ids: [n, …] }` | Stored messages deleted by a contiguous edit (undo/undo-turn/retry/retry-turn, a mid-batch stop's settle) — the client filters them out of its transcript |
-| `history` | `{ messages: (Message & { id })[] }` | Full transcript after a destructive edit that is not a pure deletion (clear/trim), and as the synthetic gap-recovery below |
+| `refresh` | `{}` (bodyless) | A wholesale transcript rewrite (clear/trim/compact) — the client refetches `GET /sessions/:id` |
 | `status` | `{ status, last_error }` | State transitions (`last_error` rides along so the error banner updates on the transition) |
 | `error` | `{ message }` | Loop error |
 | `done` | `{ total_tokens }` | Run completed |
 | `pong` | `{}` | Client `ping` (keepalive) |
 
-- Reconnect with `?since=<seq>` / `Last-Event-ID`; a bounded ring (500
-  events) replays missed events. **Gap recovery**: if the ring can't cover
-  the gap, a single synthetic `history` (full transcript) is sent instead of
-  a desyncing partial replay — the client replaces its state.
-- A **fresh** connection (no `since`/`Last-Event-ID`) does **not** replay the
-  backlog — it streams live only; the client loads the transcript from
-  `GET /sessions/:id`.
+Full state has exactly one source: `GET /sessions/:id` — a consistent
+snapshot that carries `event_seq`, the position from which the client's
+live stream begins. The stream carries granular events only; `since` always
+comes from a fresh snapshot, never a remembered `Last-Event-ID`, so a
+snapshot always matches the process serving the stream.
+
+- **Resume** (`?since=<seq>` / `Last-Event-ID`) is decided **before** the
+  stream opens: `since` at/past the current seq streams live-only; if the
+  bounded ring (500 events) still covers `since + 1`, the missed events
+  replay; anything older is a gap the stream can't heal — `410
+  replay_gap`, and the client refetches the detail and reconnects at the
+  new `event_seq`. There is no in-band recovery frame — a live client can't
+  desync, so rejection only ever happens on resume.
+- A **fresh** connection (no `since`/`Last-Event-ID`) streams live-only;
+  the client loads its state from `GET /sessions/:id` and resumes at its
+  `event_seq`.
 - Heartbeat: an SSE comment (`: keep-alive`) every 15 s.
 
 ### 5.4 Errors
@@ -253,6 +264,7 @@ event carries a monotonic `id:` (per-session seq).
 | `400` | `bad_request` | Malformed body / missing `cwd`, `model`, or `reasoning_effort` / malformed model ref / non-`keep` trim body |
 | `404` | `not_found` | Unknown session / `cwd` missing on create (without `create: true`) / unknown provider |
 | `409` | `session_busy` | Run-starting call while `running` |
+| `410` | `replay_gap` | SSE `since` older than the replay ring covers (refetch the session, resume at its `event_seq`) |
 | `500` | `internal` | Unhandled server error (incl. DB) |
 | `502` | `llm_unavailable` | LLM endpoint unreachable / HTTP error |
 | `504` | `llm_timeout` | LLM request exceeded the configured timeout |

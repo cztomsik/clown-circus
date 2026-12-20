@@ -67,7 +67,13 @@ export class Session {
     this.loop = null;
     this.emitter = new EventEmitter();
     this.emitter.setMaxListeners(0);
-    this.seq = 0;
+    // Seed the seq from the clock (per process): a stale cross-process `since`
+    // from an older server process is then always far below this stream's ring
+    // and gets cleanly 410'd instead of replaying the wrong process's events.
+    // A clock rollback — or a double restart in the same millisecond — breaks
+    // the ordering; the worst case is transient (a rejected resume heals on
+    // the client's next snapshot reload).
+    this.seq = Date.now();
     this.events = [];
   }
 
@@ -83,7 +89,10 @@ export class Session {
   }
 
   detail() {
-    return { ...this.meta(), messages: this.messages };
+    // Single-threaded, so state + seq is an atomic snapshot; `event_seq` is the
+    // position from which the client's live SSE stream begins (it also rides
+    // along in create/fork responses, where the client ignores it).
+    return { ...this.meta(), messages: this.messages, event_seq: this.seq };
   }
 
   // Upsert the row, bumping last_activity — a persist IS activity; `touch: false` for writes that aren't (startup reload).
@@ -136,8 +145,10 @@ export class Session {
     }
   }
 
-  emitHistory() {
-    this.emit('history', { messages: this.messages });
+  // The transcript was rewritten wholesale (not by pure deletion): bodyless
+  // `refresh` — the client refetches the detail.
+  emitRefresh() {
+    this.emit('refresh', {});
   }
 
   // Tell the client which messages were deleted (by rowid); a no-op edit emits nothing.
@@ -291,7 +302,7 @@ export class Session {
     this.removeRange(1, this.messages.length);
     this.messages[0] = { role: 'system', content: buildSystemPrompt(this.row.cwd) };
     this.settleIdle();
-    this.emitHistory();
+    this.emitRefresh();
     this.persist();
   }
 
@@ -326,7 +337,7 @@ export class Session {
     }
     for (const i of changed) db.updateMessage(this.messages[i].id, JSON.stringify(this.messages[i]));
     this.settleIdle();
-    this.emitHistory();
+    this.emitRefresh();
     this.persist();
     return { keep: k, trimmed: n, truncatedResults, reasoningRemoved };
   }

@@ -51,18 +51,20 @@ export const api = {
     unarchive: (id: string) => post(`/sessions/${id}/unarchive`),
     fork: (id: string) => post(`/sessions/${id}/fork`),
 
-    // Open the SSE stream for one session: `handlers` maps an event name to a
-    // callback with the JSON-parsed `data`. EventSource auto-reconnects with
-    // Last-Event-ID (the server's ring covers brief drops); returns close().
-    events: (id: string, handlers: Record<string, (data: any) => void>) => {
-      const es = new EventSource(`/sessions/${id}/events`);
+    // Open the SSE stream for one session at `since` (the event_seq of the
+    // snapshot the view was built from): `handlers` maps an event name to a
+    // callback with the JSON-parsed `data`. No auto-reconnect — a dropped
+    // stream or a 410 gap fires `onError` and the caller takes a new snapshot;
+    // returns close().
+    events: (id: string, since: number, handlers: Record<string, (data: any) => void>, onError: () => void) => {
+      const es = new EventSource(`/sessions/${id}/events?since=${since}`);
       for (const [name, fn] of Object.entries(handlers)) {
         es.addEventListener(name, (e) => {
           const me = e as MessageEvent;
           if (me.data) fn(JSON.parse(me.data));
         });
       }
-      es.onerror = () => { /* EventSource auto-reconnects with Last-Event-ID */ };
+      es.onerror = () => onError();
       return () => es.close();
     },
   },
