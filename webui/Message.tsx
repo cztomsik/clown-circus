@@ -1,4 +1,5 @@
 import { useRef, useState, useLayoutEffect } from 'preact/hooks';
+import { ChevronRight } from 'lucide-preact';
 import { Dot, Guide } from './primitives';
 import { normalizeArgs, parseArgs, reasoningText, firstLine, contentText } from './util';
 import { ToolCall, toolCallTitle } from './ToolCall';
@@ -149,10 +150,7 @@ const Message = ({ m }) => {
       <details class="q-activity disc">
         <summary class="flex items-center gap-2 py-1.5 cursor-pointer select-none list-none">
           <span class="w-4 h-4 rounded-full bg-field grid place-items-center flex-none">
-            <svg class="disc-chevron text-text3" width="8" height="8" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 6l6 6-6 6"/>
-            </svg>
+            <ChevronRight class="disc-chevron text-text3" size={8} strokeWidth={3} />
           </span>
           <span class="text-xs text-text3">system prompt</span>
         </summary>

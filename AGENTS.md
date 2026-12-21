@@ -25,9 +25,10 @@ persists in a local SQLite file, so state survives restarts.
   then `node server/main.ts` (or `npm start`). `tsc` is check-only
   (`npm run typecheck`), never emitted.
 - **Deps**: `express` (v5) + the UI's browser libs (`preact`, `marked`,
-  `dompurify`) inlined into `webui/vendor/bundle.js` at build time — the UI
-  works offline (no CDN, no `node_modules` static mounts). Everything else
-  (SQLite, crypto, child_process) is built into Node.
+  `dompurify`, `lucide-preact`) inlined into `webui/vendor/bundle.js` at
+  build time — the UI works offline (no CDN, no `node_modules` static
+  mounts). Everything else (SQLite, crypto, child_process) is built into
+  Node.
 - **Storage**: builtin `node:sqlite` — one file `clown.db` in the clown home
   (default `~/.clown`, `--home`/`CLOWN_HOME`; a legacy `~/.clowndb` is
   auto-migrated on the first run with the default home). One row per
@@ -69,7 +70,7 @@ Flat: one file per concern, no per-feature subdirectories.
 | `webui/app.tsx` | Root component (bundle entry): model-ref state, per-session composer drafts, and the cross-cutting orchestration (select/send/actions) |
 | `webui/hooks.ts` | Composable hooks: config/providers fetch, per-provider model list, 10 s poll, SSE, `useLocalStorage`, `#/session/<id>` hash routing |
 | `webui/primitives.tsx` | Mini UI kit: `IconBtn`, `PrimaryBtn`, `StatusDot`, `Spinner`, `Switch`, `Modal`, `Menu` |
-| `webui/icons.tsx` | Every SVG icon, one named component each (stroke-based, inherit `currentColor`) |
+| `webui/icons.tsx` | Lucide-backed icon adapters (fixed size/stroke, inherit `currentColor`) + the bespoke `AppIcon` brand mark and `IcCollapseAll` |
 | `webui/Header.tsx` | Unified top bar: sidebar toggle, status + token readout, model picker (incl. provider management), theme toggle, `×` close, `⋮` actions menu |
 | `webui/Sidebar.tsx` | Project-grouped session list + Sessions/Projects header with the `+` that opens the new-session modal + "show archived" toggle |
 | `webui/NewSession.tsx` | New-session modal: cwd input + Create (the create flow itself lives in `app.tsx`'s `onNew`) |

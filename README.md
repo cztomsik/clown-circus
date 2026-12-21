@@ -13,7 +13,7 @@ restarts.
   strips the types); the web UI is bundled by a one-shot `npm run build`.
 - **Storage**: the builtin `node:sqlite` module. No external DB server.
 - **Dependencies**: `express` + the web UI's browser libraries (`preact`,
-  `marked`, `dompurify`) — esbuild inlines them all into
+  `marked`, `dompurify`, `lucide-preact`) — esbuild inlines them all into
   `webui/vendor/bundle.js` at build time, so the UI works offline (no CDN).
 - **LLM**: any number of OpenAI-compatible `/v1/chat/completions` endpoints
   (llama.cpp, vLLM, OpenRouter, …), kept in the DB and managed from the web
