@@ -186,13 +186,13 @@ export const useSessionView = (current, { refresh, onFlash, onLoaded, onDeselect
 // is exposed so a failed send can roll back the optimistic clear.
 export const useAttachments = (onFlash) => {
   const [attachments, set] = useState([]);
-  const addFiles = async (fileList) => {
+  const addFiles = async (fileList: File[]) => {
     const files = Array.from(fileList ?? []);
     if (!files.length) return;
     const valid = files.filter(isImageFile);
     if (!valid.length) { onFlash('no supported image in that'); return; }
     try {
-      const items = await Promise.all(valid.map(async (f: any) => ({
+      const items = await Promise.all(valid.map(async (f) => ({
         id: uid(),
         name: f.name || 'image',
         dataUrl: await fileToDataURL(f),

@@ -2,7 +2,13 @@
   "include": ["server/**/*", "webui/**/*"],
   "exclude": ["webui/vendor"],
   "compilerOptions": {
+    // strict is off while noImplicitAny/strictNullChecks have a backlog of
+    // implicit-any errors; the flags that pass clean are on, one at a time.
     "strict": false,
+    "noImplicitThis": true,
+    "strictFunctionTypes": true,
+    "strictBindCallApply": true,
+    "strictBuiltinIteratorReturn": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "types": ["node"],
