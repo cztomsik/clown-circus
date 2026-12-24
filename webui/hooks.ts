@@ -2,7 +2,7 @@
 // them together, keeping only the cross-cutting orchestration. Anything one
 // hook needs from another (a flash callback, the refresher) is passed in.
 
-import { useState, useEffect, useRef } from 'preact/hooks';
+import { useState, useEffect, useRef, type Dispatch, type StateUpdater } from 'preact/hooks';
 import { api } from './api';
 import { modelId, isVisionModel } from './util';
 import { fileToDataURL, isImageFile } from './image';
@@ -16,7 +16,7 @@ const uid = () =>
     ? crypto.randomUUID()
     : `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 
-const readStored = (key, initial) => {
+const readStored = <T>(key: string, initial: T): T => {
   try { const raw = localStorage.getItem(key); return raw === null ? initial : JSON.parse(raw); }
   catch { return initial; }
 };
@@ -25,7 +25,7 @@ const readStored = (key, initial) => {
 // change, written on value change; null removes the key, a falsy key disables
 // persistence. The effects are keyed differently — restore on `key`, write on
 // `v` — so a key change can't write the old value under the new key.
-export const useLocalStorage = (key, initial) => {
+export const useLocalStorage = <T>(key: string | null, initial: T): [T, Dispatch<StateUpdater<T>>] => {
   const [v, setV] = useState(() => (key ? readStored(key, initial) : initial));
   useEffect(() => { if (key) setV(readStored(key, initial)); }, [key]);
   useEffect(() => {
@@ -37,9 +37,9 @@ export const useLocalStorage = (key, initial) => {
 };
 
 export const useFlash = () => {
-  const [flash, setFlash] = useState(null);
-  const timer = useRef(null);
-  const flashMsg = (msg) => {
+  const [flash, setFlash] = useState<string | null>(null);
+  const timer = useRef<NodeJS.Timeout | undefined>(undefined);
+  const flashMsg = (msg: string) => {
     setFlash(msg);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setFlash(null), 6000);
@@ -50,7 +50,7 @@ export const useFlash = () => {
 
 // Light/dark theme, persisted on <html data-theme> so the CSS tokens recolour;
 // the meta[name=theme-color] (mobile status bar) follows the palette.
-const THEME_COLOR = { dark: '#1c1c1e', light: '#f4f4f6' };
+const THEME_COLOR: Record<string, string> = { dark: '#1c1c1e', light: '#f4f4f6' };
 export const useTheme = () => {
   const [theme, setTheme] = useLocalStorage('clown-circus-theme', 'dark');
   useEffect(() => {
@@ -133,11 +133,11 @@ export const useSessionView = (current, { refresh, onFlash, onLoaded, onDeselect
   useEffect(() => {
     if (!current) { setView(null); return; }
     let live = true;
-    let closeSse = null; // the api.sessions.events handle (a close() function)
-    let retryTimer = null;
+    let closeSse: (() => void) | null = null; // the api.sessions.events handle (a close() function)
+    let retryTimer: NodeJS.Timeout | undefined;
     let retryDelay = 1000;
     const closeStream = () => { closeSse?.(); closeSse = null; };
-    const connect = (since) => {
+    const connect = (since: number) => {
       closeStream();
       closeSse = api.sessions.events(current, since, {
         message: (d) => setView((v) => (v ? { ...v, messages: [...v.messages, d.message] } : v)),
@@ -184,7 +184,7 @@ export const useSessionView = (current, { refresh, onFlash, onLoaded, onDeselect
 
 // Composer image attachments: the thumbnail list + add/remove controls; `set`
 // is exposed so a failed send can roll back the optimistic clear.
-export const useAttachments = (onFlash) => {
+export const useAttachments = (onFlash: (msg: string) => void) => {
   const [attachments, set] = useState([]);
   const addFiles = async (fileList: File[]) => {
     const files = Array.from(fileList ?? []);
@@ -200,6 +200,6 @@ export const useAttachments = (onFlash) => {
       set((prev) => [...prev, ...items]);
     } catch (err) { onFlash(`couldn't read image: ${err?.message ?? err}`); }
   };
-  const removeAttachment = (id) => set((prev) => prev.filter((a) => a.id !== id));
+  const removeAttachment = (id: string) => set((prev) => prev.filter((a) => a.id !== id));
   return { attachments, set, addFiles, removeAttachment };
 };

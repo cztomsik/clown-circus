@@ -18,7 +18,7 @@ const ModelSelect = ({ providers, modelRef, effort, onPick, onPickEffort }) => {
   const current = providers.find((p) => p.id === parts?.provider);
 
   const openModal = () => {
-    setBrowse(current ? parts.provider : providers[0]?.id ?? null);
+    setBrowse(current ? parts?.provider : providers[0]?.id ?? null);
     setFilter('');
     setOpen(true);
   };

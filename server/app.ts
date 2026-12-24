@@ -1,4 +1,5 @@
 import express from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
@@ -7,11 +8,13 @@ import { config } from './config.ts';
 import { listModels } from './llm.ts';
 import { providers } from './providers.ts';
 import { logWarn } from './util.ts';
+import type { SessionManager } from './manager.ts';
+import type { Session } from './session.ts';
 
 const HEARTBEAT_MS = 15000;
 const WEBUI_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'webui');
 
-export const buildApp = ({ manager }) => {
+export const buildApp = ({ manager }: { manager: SessionManager }) => {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
   app.disable('x-powered-by');
@@ -30,8 +33,8 @@ export const buildApp = ({ manager }) => {
   // A write after the client is gone throws ERR_STREAM_WRITE_AFTER_END; in an
   // emitter listener / interval callback that throw is uncaught and crashes the
   // process, so guard every write.
-  const sseWrite = (res, str) => { if (res.writable && !res.writableEnded) res.write(str); };
-  const sseFrame = (res, rec) =>
+  const sseWrite = (res: Response, str: string) => { if (res.writable && !res.writableEnded) res.write(str); };
+  const sseFrame = (res: Response, rec) =>
     sseWrite(res, `id: ${rec.seq}\nevent: ${rec.event}\ndata: ${JSON.stringify(rec.data)}\n\n`);
 
   // --- 7.1 Server / providers ------------------------------------------------
@@ -128,8 +131,8 @@ export const buildApp = ({ manager }) => {
   });
 
   // --- 7.4 Controls ---------------------------------------------------------
-  const started = (s) => ({ id: s.row.id, status: 'running' });
-  const done = (s) => ({ id: s.row.id, status: s.row.status });
+  const started = (s: Session) => ({ id: s.row.id, status: 'running' });
+  const done = (s: Session) => ({ id: s.row.id, status: s.row.status });
 
   app.post('/sessions/:id/stop', (req, res) => {
     const s = manager.require(req.params.id);
@@ -253,7 +256,7 @@ export const buildApp = ({ manager }) => {
 
   // --- 404 + error handling -------------------------------------------------
   app.use((req, res) => res.status(404).json({ error: { code: 'not_found', message: 'not found' } }));
-  app.use((err, req, res, next) => {
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(err);
     const e = mapError(err);
     res.status(e.status).json({ error: { code: e.code, message: e.message } });

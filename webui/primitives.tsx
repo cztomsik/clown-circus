@@ -20,8 +20,8 @@ export const PrimaryBtn = ({ cls = '', children, ...rest }) => (
 
 // ── status ─────────────────────────────────────────────────────────────
 // Session status dot (header + sidebar); accent pulse = a run in flight. The map lives here so both views can't drift.
-const DOT = { running: 'bg-accent animate-pulse', idle: 'bg-ok', error: 'bg-err', stopped: 'bg-dim' };
-export const StatusDot = ({ status, size = 'w-2 h-2', title = null }) => (
+const DOT: Record<string, string> = { running: 'bg-accent animate-pulse', idle: 'bg-ok', error: 'bg-err', stopped: 'bg-dim' };
+export const StatusDot = ({ status, size = 'w-2 h-2', title = undefined }) => (
   <span title={title} class={`rounded-full flex-none ${DOT[status] ?? 'bg-ok'} ${size}`}></span>
 );
 
@@ -43,7 +43,7 @@ export const Kbd = ({ children }) => (
 );
 
 // iOS-style on/off switch (the .sw CSS in styles.css).
-export const Switch = ({ on, onToggle, label = null }) => (
+export const Switch = ({ on, onToggle, label = undefined }) => (
   <button type="button" title={label} class={`sw ${on ? 'on' : ''}`} aria-pressed={on} onClick={onToggle}></button>
 );
 
@@ -57,7 +57,7 @@ const MODAL_CARD = 'menu-card relative w-[min(380px,calc(100vw-2rem))] max-h-[mi
 export const Modal = ({ open, onClose, title, children }) => {
   useEffect(() => {
     if (!open) return;
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
@@ -84,7 +84,7 @@ export const Menu = ({ trigger, title, ariaLabel, heading = null, items, resetKe
   useEffect(() => { setOpen(false); }, [resetKey]);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);

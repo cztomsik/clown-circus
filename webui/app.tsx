@@ -49,7 +49,7 @@ const App = () => {
     ? (providers.some((p) => p.id === refParts.provider) ? refParts.provider : null)
     : (providers[0]?.id ?? null);
   const { ids: models, vision: visionModels, forProvider } = useModelsFor(listProvider);
-  const [current, setCurrent] = useState(null);
+  const [current, setCurrent] = useState<string | null>(null);
 
   // Per-session composer draft: keyed by session id (no session → null key,
   // which disables persistence — see useLocalStorage).
@@ -60,11 +60,11 @@ const App = () => {
   const [effort, setEffort] = useState('medium');
 
   // The id we last wrote into the hash — our own hashchange echo is a no-op; only external navigation acts on it.
-  const hashIdRef = useRef(null);
+  const hashIdRef = useRef<string | null>(null);
   // The session whose detail prefilled the picker + new-session cwd: an
   // in-view reload (a `refresh` event) must not re-prefill — that would
   // overwrite the user's mid-view picker choices.
-  const prefilledRef = useRef(null);
+  const prefilledRef = useRef<string | null>(null);
 
   // Deselect: drop the hash (pushState, so back re-opens it) and clear the view
   // (the view effect runs on current=null). Hash writes go through here, so a
@@ -97,8 +97,8 @@ const App = () => {
   // Group the sidebar by project (cwd); persisted (see useLocalStorage).
   const [grouped, setGrouped] = useLocalStorage('clown-circus-grouped', true);
   // Cwds of the folded project groups (only meaningful when `grouped`); persisted like the sidebar state.
-  const [collapsed, setCollapsed] = useLocalStorage('clown-circus-collapsed', []);
-  const toggleGroup = (cwd) =>
+  const [collapsed, setCollapsed] = useLocalStorage<string[]>('clown-circus-collapsed', []);
+  const toggleGroup = (cwd: string) =>
     setCollapsed((c) => (c.includes(cwd) ? c.filter((x) => x !== cwd) : [...c, cwd]));
 
   // Pre-fill an *empty* ref with the first model (a set ref — even a stale one
@@ -110,7 +110,7 @@ const App = () => {
   }, [models, modelRef, forProvider, listProvider]);
 
   // Image attachments only make sense for vision-capable models; an uncheckable ref (bad, gone, unlisted) counts as capable.
-  const isVisionCapable = (ref) => {
+  const isVisionCapable = (ref: string) => {
     const parts = parseModelRef(ref);
     if (!parts || forProvider !== parts.provider) return true;
     return !models.includes(parts.model) || visionModels.has(parts.model);
@@ -128,7 +128,7 @@ const App = () => {
   // Keep the drawer from covering the viewport when the window shrinks below the md breakpoint (resize / rotate).
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 768px)');
-    const onChange = (e) => { if (!e.matches) setSideOpen(false); };
+    const onChange = (e: MediaQueryListEvent) => { if (!e.matches) setSideOpen(false); };
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
@@ -153,7 +153,7 @@ const App = () => {
 
   // Select: the view hook owns the detail fetch + stream lifecycle — this is
   // just the hash write, the state flip, the drawer collapse, and the list refresh.
-  const select = (id) => {
+  const select = (id: string) => {
     if (!isWide()) setSideOpen(false); // on mobile, a tap on a session reveals the chat
     hashIdRef.current = id;
     if (location.hash !== `#/session/${id}`) location.hash = `#/session/${id}`;
@@ -161,7 +161,7 @@ const App = () => {
     refresh();
   };
 
-  const onNew = async (cwd) => {
+  const onNew = async (cwd: string) => {
     if (current && view?.id !== current) return;
     if (!modelRef) { flashMsg('no models available — check the LLM endpoint'); return; }
     try {
@@ -179,7 +179,7 @@ const App = () => {
     } catch (err) { flashMsg(err.message); }
   };
 
-  const handleAction = async (name, arg = null) => {
+  const handleAction = async (name: string, arg: string | number | null = null) => {
     if (!current) return;
     const action = ACTIONS[name];
     if (!action) return;
@@ -249,7 +249,7 @@ const App = () => {
     } catch (err) { flashMsg(err.message); setInput(text); setAttachments(savedAttachments); }
   };
 
-  const onKey = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
 
   const stop = async () => {
     try { await api.sessions.stop(current); } catch (err) { flashMsg(err.message); }
@@ -292,7 +292,7 @@ const App = () => {
               onSideToggle={() => setSideOpen((o) => !o)} onThemeToggle={toggleTheme}
               view={view} onAction={handleAction} onDel={del} onClose={closeSession}
               modelRef={modelRef} providers={providers}
-              onPick={(ref) => setModelRef(ref)}
+              onPick={setModelRef}
               effort={effort} onEffortChange={setEffort}
               onOpenProviders={() => setShowProviders(true)} />
       <div class="flex-1 flex min-h-0">
@@ -322,4 +322,4 @@ const App = () => {
   );
 };
 
-render(<App />, document.getElementById('root'));
+render(<App />, document.getElementById('root')!);

@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { scanSkills } from './skills.ts';
 
-const readContext = (cwd) => {
+const readContext = (cwd: string) => {
   try {
     return readFileSync(join(cwd, 'AGENTS.md'), 'utf8');
   } catch {
@@ -14,12 +14,12 @@ const readContext = (cwd) => {
 // Local date as YYYY-MM-DD (a UTC slice would be off by a day near midnight).
 const today = () => {
   const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
+  const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
 // Shorten a path for the prompt: ./ under the session cwd, ~ under the home, absolute otherwise.
-const shortPath = (cwd, p) => {
+const shortPath = (cwd: string, p: string) => {
   const base = cwd.endsWith(sep) ? cwd.slice(0, -1) : cwd;
   if (p.startsWith(base + sep)) return `./${p.slice(base.length + 1)}`;
   const home = homedir();
@@ -27,12 +27,12 @@ const shortPath = (cwd, p) => {
   return p;
 };
 
-const skillsList = (cwd) =>
+const skillsList = (cwd: string) =>
   scanSkills(cwd)
     .map((s) => `- **${s.name}** — ${s.description}\n  \`${shortPath(cwd, s.location)}\``)
     .join('\n');
 
-export const buildSystemPrompt = (cwd) => {
+export const buildSystemPrompt = (cwd: string) => {
   const context = readContext(cwd) ?? '';
   const skills = skillsList(cwd);
   let real = cwd;

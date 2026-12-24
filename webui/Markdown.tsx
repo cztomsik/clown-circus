@@ -8,7 +8,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     node.setAttribute('target', '_blank');
     node.setAttribute('rel', 'noopener');
   }
-  if (node.hasAttribute('href') && /^javascript:/i.test(node.getAttribute('href'))) {
+  if (node.hasAttribute('href') && /^javascript:/i.test(node.getAttribute('href') ?? '')) {
     node.removeAttribute('href');
   }
 });
@@ -66,10 +66,10 @@ if (!document.getElementById('md-css')) {
 
 // Chat feel: single newlines → <br>, GFM for tables + strikethrough.
 // `async: false` selects the sync overload that returns a plain string.
-const md = (text) => marked.parse(text ?? '', { gfm: true, breaks: true, async: false });
+const md = (text: string) => marked.parse(text, { gfm: true, breaks: true, async: false });
 
 // One parse per text change; tables are wrapped in a scroll container so wide ones scroll while staying real tables.
-const render = (text) =>
+const render = (text: string) =>
   DOMPurify.sanitize(md(text)).replace(
     /<table[\s\S]*?<\/table>/g,
     (t) => `<div class="table-wrap">${t}</div>`,

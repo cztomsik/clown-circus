@@ -40,7 +40,7 @@ export const prepareImageDataURL = async (dataUrl: string) => {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+  canvas.getContext('2d')!.drawImage(img, 0, 0, w, h);
   return canvas.toDataURL('image/png');
 };
 

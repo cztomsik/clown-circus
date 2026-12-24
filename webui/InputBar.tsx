@@ -23,8 +23,8 @@ const Action = ({ running, canSend, onSend, onStop }) => running
 // action bar (attach · hints · send/stop); drag-drop/paste land on the whole bar for vision models.
 export const InputBar = ({ running, current, value, onValue, onKey, onSend, onStop,
                            attachments = [], onAddFiles, onRemoveAttachment, visionCapable }) => {
-  const ref = useRef(null);
-  const fileRef = useRef(null);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const dragCounter = useRef(0);
   const [dragOver, setDragOver] = useState(false);
   // Slash-command palette state: the keyboard highlight (-1 = none) and the Escape dismissal — both reset on text change.
@@ -46,16 +46,16 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
     return fromItems.length ? fromItems : Array.from(dt?.files ?? []);
   };
 
-  const onPaste = (e) => {
+  const onPaste = (e: ClipboardEvent) => {
     const files = extractFiles(e.clipboardData);
     if (files.length) { e.preventDefault(); onAddFiles(files); }
   };
 
   // Drag-drop: counter-based so nested dragenter/leave don't flicker.
-  const onDragEnter = (e) => { e.preventDefault(); dragCounter.current++; setDragOver(true); };
-  const onDragLeave = (e) => { e.preventDefault(); dragCounter.current--; if (dragCounter.current <= 0) { dragCounter.current = 0; setDragOver(false); } };
-  const onDragOver = (e) => e.preventDefault();
-  const onDrop = (e) => { e.preventDefault(); dragCounter.current = 0; setDragOver(false); const files = extractFiles(e.dataTransfer); if (files.length) onAddFiles(files); };
+  const onDragEnter = (e: DragEvent) => { e.preventDefault(); dragCounter.current++; setDragOver(true); };
+  const onDragLeave = (e: DragEvent) => { e.preventDefault(); dragCounter.current--; if (dragCounter.current <= 0) { dragCounter.current = 0; setDragOver(false); } };
+  const onDragOver = (e: DragEvent) => e.preventDefault();
+  const onDrop = (e: DragEvent) => { e.preventDefault(); dragCounter.current = 0; setDragOver(false); const files = extractFiles(e.dataTransfer); if (files.length) onAddFiles(files); };
 
   const onFileChange = (e) => { onAddFiles(Array.from(e.target.files ?? [])); e.target.value = ''; };
 
@@ -71,9 +71,9 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
     : [];
   const showPal = matches.length > 0 && !palDismissed;
   const hint = slashing ? SLASH_COMMANDS.find((c) => c.name === typed)?.hint ?? null : null;
-  const pick = (name) => onValue(`/${name} `);
+  const pick = (name: string) => onValue(`/${name} `);
   // The palette's keys (↑/↓, Tab/Enter, Esc) are consumed here; everything else falls through to the app's handler.
-  const onKeyDown = (e) => {
+  const onKeyDown = (e: KeyboardEvent) => {
     if (showPal) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -135,7 +135,7 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
                Enter is a no-op until the run ends. */}
           <textarea ref={ref} value={value}
                     onInput={(e: any) => onValue(e.target.value)} onKeyDown={onKeyDown}
-                    onPaste={visionCapable ? onPaste : null}
+                    onPaste={visionCapable ? onPaste : undefined}
                     placeholder="Message…  ( / for commands )"
                     class={`w-full block [field-sizing:content] min-h-[52px] max-h-[33dvh] resize-none overflow-y-auto
                             bg-transparent text-ink py-3 px-3.5 leading-[1.5] placeholder:text-dim focus:outline-none

@@ -30,7 +30,7 @@ const headers = (apiKey) => {
 // first (they win over any concurrent socket error), 'unavailable' otherwise.
 // `agent: false`: a fresh socket per request, so no pooled connections linger
 // between runs or keep the process alive on shutdown.
-const llmRequest = (method, url, { headers = {}, body = undefined, timeoutMs, signal = undefined }) =>
+const llmRequest = (method: string, url: string, { headers = {}, body = undefined, timeoutMs, signal = undefined }: { headers?: Record<string, string>; body?: string; timeoutMs: number; signal?: AbortSignal }) =>
   new Promise<{ status: number; text: string }>((resolve, reject) => {
     let u: URL;
     try {
@@ -39,9 +39,9 @@ const llmRequest = (method, url, { headers = {}, body = undefined, timeoutMs, si
       return reject(new LlmError('unavailable', err.message));
     }
     let settled = false;
-    let aborted = null; // 'timeout' | 'aborted'
+    let aborted: 'timeout' | 'aborted' | null = null;
     let resStarted = false;
-    const settle = (fn) => {
+    const settle = (fn: () => void) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -54,9 +54,9 @@ const llmRequest = (method, url, { headers = {}, body = undefined, timeoutMs, si
     const hdrs = body ? { ...headers, 'content-length': Buffer.byteLength(body) } : headers;
     const req = (u.protocol === 'https:' ? https : http).request(u, { method, headers: hdrs, agent: false }, (res) => {
       resStarted = true;
-      const chunks = [];
+      const chunks: Buffer[] = [];
       res.on('data', (c) => chunks.push(c));
-      res.on('end', () => settle(() => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') })));
+      res.on('end', () => settle(() => resolve({ status: res.statusCode!, text: Buffer.concat(chunks).toString('utf8') })));
       res.on('error', () => settle(() => reject(new LlmError(aborted ?? 'unavailable', aborted ?? 'connection dropped mid-response'))));
     });
     const onStop = () => { aborted = 'aborted'; req.destroy(); };
@@ -73,7 +73,7 @@ const llmRequest = (method, url, { headers = {}, body = undefined, timeoutMs, si
 // The session's model ref `<provider>:<model>` → { provider, model }.
 // Splits on the FIRST colon — provider ids can't contain ':', model part may.
 // A bad or dangling ref throws a plain Error the run surfaces as last_error.
-const resolveRef = (ref) => {
+const resolveRef = (ref: string) => {
   if (!ref) throw new Error('no model pinned — pick one in the model picker');
   const sep = ref.indexOf(':');
   if (sep < 1 || sep === ref.length - 1)

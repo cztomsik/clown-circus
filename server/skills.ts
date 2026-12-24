@@ -93,7 +93,7 @@ Seeded built-ins (like \`init\` and this skill) are also just files — edit or 
 const SKILL_FILE = 'SKILL.md';
 
 // Minimal frontmatter: a leading `---` block of single-line `key: value` pairs.
-const parseFrontmatter = (text) => {
+const parseFrontmatter = (text: string) => {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
   if (!m) return null;
   const meta: Record<string, string> = {};
@@ -106,7 +106,7 @@ const parseFrontmatter = (text) => {
 
 // Walk one skill root: each subdirectory with a SKILL.md + description is a
 // skill; the first root to claim a name wins (call roots in precedence order).
-const scanRoot = (root, skills) => {
+const scanRoot = (root: string, skills: Map<string, unknown>) => {
   let entries;
   try {
     entries = readdirSync(root, { withFileTypes: true });
@@ -129,7 +129,7 @@ const scanRoot = (root, skills) => {
 };
 
 // Skills the model can load via read_file, highest precedence first: project (<cwd>/.agents/skills) → user (~/.agents/skills) → home (<home>/skills).
-export const scanSkills = (cwd) => {
+export const scanSkills = (cwd: string) => {
   const skills = new Map();
   scanRoot(join(cwd, '.agents', 'skills'), skills);
   scanRoot(join(homedir(), '.agents', 'skills'), skills);

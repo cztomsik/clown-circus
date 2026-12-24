@@ -20,7 +20,7 @@ const main = () => {
   });
 
   let closing = false;
-  const shutdown = (sig) => {
+  const shutdown = (sig: NodeJS.Signals) => {
     if (closing) return;
     closing = true;
     log(`${sig} received, shutting down`);

@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { log, logWarn } from './util.ts';
 
-const parseFlags = (argv) => {
+const parseFlags = (argv: string[]) => {
   const flags: Record<string, any> = {};
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
@@ -20,8 +20,9 @@ const parseFlags = (argv) => {
   return flags;
 };
 
-const num = (v, dflt) => (v === undefined || v === '' || v === true ? dflt : Number(v));
-const str = (v, dflt) => (v === undefined || v === true ? dflt : String(v));
+// dflt: any — the raw env/CLI fallback reaches listen()/setTimeout() unchanged; coercing it would change behavior.
+const num = (v: any, dflt: any) => (v === undefined || v === '' || v === true ? dflt : Number(v));
+const str = (v: any, dflt: string) => (v === undefined || v === true ? dflt : String(v));
 
 const loadConfig = (argv = process.argv) => {
   const f = parseFlags(argv);

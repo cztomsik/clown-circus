@@ -15,7 +15,7 @@ const PROVIDERS_DDL = `
     );
 `;
 
-const openDb = (dbFile) => {
+const openDb = (dbFile: string) => {
   mkdirSync(dirname(dbFile), { recursive: true });
   const db = new DatabaseSync(dbFile);
 
@@ -48,7 +48,7 @@ const openDb = (dbFile) => {
   // migrations 1..v applied; apply the pending ones (v+1 .. SCHEMA_VERSION) in
   // order. A fresh DB is v0 and the DDL above already carries every column, so
   // it only needs the bump below.
-  const v = Number(db.prepare('PRAGMA user_version').get().user_version);
+  const v = Number(db.prepare('PRAGMA user_version').get()!.user_version);
   if (v >= 1) {
     if (v < 2) db.exec('ALTER TABLE sessions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
     if (v < 3) {
@@ -80,7 +80,7 @@ const openDb = (dbFile) => {
       // SQLite 3.53+ (`ALTER TABLE … ALTER COLUMN … SET NOT NULL`); on an
       // already-NOT-NULL column it just replaces the constraint, so it is
       // harmless. NULLs are backfilled first so the constraint can be added.
-      const sq = String(db.prepare('SELECT sqlite_version() AS v').get().v);
+      const sq = String(db.prepare('SELECT sqlite_version() AS v').get()!.v);
       const [maj, min] = sq.split('.').map(Number);
       if (maj < 3 || (maj === 3 && min < 53))
         throw new Error(`schema v7 requires SQLite 3.53+; found ${sq}`);
@@ -118,7 +118,7 @@ const openDb = (dbFile) => {
                ON CONFLICT(id) DO UPDATE SET base_url = excluded.base_url, api_key = excluded.api_key`)
       .run(p.id, p.base_url, p.api_key, p.created_at);
 
-  const providerDelete = (id) => db.prepare('DELETE FROM providers WHERE id = ?').run(id);
+  const providerDelete = (id: string) => db.prepare('DELETE FROM providers WHERE id = ?').run(id);
 
   const upsertSession = (r) =>
     db
@@ -138,22 +138,22 @@ const openDb = (dbFile) => {
       )
       .run(r.id, r.cwd, r.model, r.reasoning_effort, r.status, r.created_at, r.last_activity, r.last_error, r.total_tokens, r.archived ? 1 : 0, r.title);
 
-  const insertMessage = (sessionId, data) =>
+  const insertMessage = (sessionId: string, data: string) =>
     Number(db.prepare('INSERT INTO messages (session_id, data) VALUES (?, ?)').run(sessionId, data).lastInsertRowid);
 
   const allMessages = () => db.prepare('SELECT session_id, id, data FROM messages ORDER BY id').all();
 
-  const deleteMessages = (ids) => {
+  const deleteMessages = (ids: number[]) => {
     const del = db.prepare('DELETE FROM messages WHERE id = ?');
     for (const id of ids) del.run(id);
   };
 
-  const updateMessage = (id, data) => db.prepare('UPDATE messages SET data = ? WHERE id = ?').run(data, id);
+  const updateMessage = (id: number, data: string) => db.prepare('UPDATE messages SET data = ? WHERE id = ?').run(data, id);
 
   const allSessions = () => db.prepare('SELECT * FROM sessions').all();
 
   // Message rows go with the session (ON DELETE CASCADE, foreign_keys ON).
-  const deleteSession = (id) => db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+  const deleteSession = (id: string) => db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
 
   return { close: () => db.close(), upsertSession, allSessions, allMessages, insertMessage, deleteMessages, updateMessage, deleteSession,
            providerAll, providerReplace, providerDelete };

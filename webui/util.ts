@@ -11,7 +11,7 @@ export const contentText = (c) =>
   : Array.isArray(c) ? c.filter((p) => p.type === 'text').map((p) => p.text ?? '').join('\n')
   : '';
 
-export const firstLine = (s, n = 80) => {
+export const firstLine = (s: string, n = 80) => {
   const l = (s ?? '').split('\n')[0];
   return l.length > n ? l.slice(0, n) + '…' : l;
 };
@@ -39,7 +39,7 @@ export const parseCommand = (text: string) => {
 };
 
 // Compact the session's token count for the header (1234 → 1.2k, 2048000 → 2m).
-export const fmtTokens = (n) => {
+export const fmtTokens = (n: number) => {
   if (!n) return '';
   if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}m`;
   if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}k`;
@@ -77,7 +77,7 @@ export const timeAgo = (iso: string) => {
 };
 
 // The vscode://file/ URI that opens an absolute path in VS Code (encodeURI keeps the slashes); null for ''.
-export const vscodeUri = (abs) => (abs ? `vscode://file/${encodeURI(abs)}` : null);
+export const vscodeUri = (abs: string) => (abs ? `vscode://file/${encodeURI(abs)}` : null);
 
 // Parse a tool call's `arguments` JSON into an object, or null when absent / not valid JSON (render raw instead).
 export const parseArgs = (a: string) => { try { const o = JSON.parse(a); return o && typeof o === 'object' ? o : null; } catch { return null; } };
@@ -93,16 +93,16 @@ export const normalizeArgs = (a: string) => {
 const CHECKBOX = /^\s*[-*+]\s+\[( |x|X)\]\s*(.*)$/;
 const IN_PROGRESS = /\s*\(in progress\)\s*$/i;
 export const parseTodos = (md: string) =>
-  (md || '').split('\n').map((line) => {
+  (md || '').split('\n').map((line): { text: string; done?: boolean; inProgress?: boolean } | null => {
     const m = line.match(CHECKBOX);
     if (!m) return line.trim() ? { text: line.trim() } : null;
     const done = m[1].toLowerCase() === 'x';
     const text = m[2].trim().replace(IN_PROGRESS, '').trim();
     return { done, inProgress: !done && IN_PROGRESS.test(m[2]), text };
-  }).filter(Boolean);
+  }).filter((t) => t !== null);
 
 // The checkbox entries of a todos markdown string (see parseTodos) + its done count: { entries, tasks, done }.
-export const todoSummary = (md) => {
+export const todoSummary = (md: string) => {
   const entries = parseTodos(md);
   const tasks = entries.filter((t) => t.done !== undefined);
   return { entries, tasks, done: tasks.filter((t) => t.done).length };

@@ -56,7 +56,7 @@ export class SessionManager {
   // continues the same conversation), fresh id/timestamps, idle, and a deep
   // copy of the transcript (importTranscript's JSON round-trip). Allowed while
   // the source is running — settle() fixes a mid-turn copy.
-  fork(id) {
+  fork(id: string) {
     const src = this.require(id);
 
     const now = new Date().toISOString();
@@ -84,17 +84,17 @@ export class SessionManager {
       .map((s) => s.meta());
   }
 
-  get(id) {
+  get(id: string) {
     return this.sessions.get(id) ?? null;
   }
 
-  require(id) {
+  require(id: string) {
     const s = this.get(id);
     if (!s) throw new HttpError(404, 'not_found', 'session not found');
     return s;
   }
 
-  delete(id) {
+  delete(id: string) {
     const s = this.get(id);
     if (!s) return false;
     s.destroy();

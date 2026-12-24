@@ -41,10 +41,10 @@ const normKey = (v) => {
 const list = () => db.providerAll().map(mask);
 
 // Raw row (with `api_key`) or null — no throw.
-const find = (id) => db.providerAll().find((x) => x.id === id) ?? null;
+const find = (id: string) => db.providerAll().find((x) => x.id === id) ?? null;
 
 // Raw row (with `api_key` — for the LLM client), 404 when unknown.
-const get = (id) => {
+const get = (id: string) => {
   const p = find(id);
   if (!p) throw new HttpError(404, 'not_found', `provider not found: ${id}`);
   return p;
@@ -52,7 +52,7 @@ const get = (id) => {
 
 // Validate a model ref: well-formed (400) and the provider part names a stored
 // provider (404). llm.ts re-resolves refs per request (with friendlier run errors).
-const resolveRef = (ref) => {
+const resolveRef = (ref: string) => {
   const s = String(ref ?? '');
   const sep = s.indexOf(':');
   if (sep < 1 || sep === s.length - 1)
@@ -91,7 +91,7 @@ const update = (id: string, body: any = {}) => {
 
 // A plain delete: sessions keep their model refs, which simply stop resolving
 // until the user picks a model again (the UI shows the gone provider distinctly).
-const remove = (id) => {
+const remove = (id: string) => {
   get(id);
   db.providerDelete(id);
   log(`[providers] deleted ${id}`);

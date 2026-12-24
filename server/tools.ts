@@ -1,36 +1,36 @@
 import { readFile as fsReadFile, writeFile as fsWriteFile, mkdir } from 'node:fs/promises';
-import { createWriteStream } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { createWriteStream, type WriteStream } from 'node:fs';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 const MAX = 2 * 1024 * 1024; // 2MB cap
 
-const tool = (name, description, parameters, run) => ({ name, description, parameters, run });
+const tool = (name: string, description: string, parameters, run) => ({ name, description, parameters, run });
 
 // JSON-schema shorthands (emit the same `parameters` as a literal object schema).
-const S = (vals?) => ({ type: 'string', ...(vals ? { enum: vals } : {}) });
+const S = (vals?: string[]) => ({ type: 'string', ...(vals ? { enum: vals } : {}) });
 const B = () => ({ type: 'boolean' });
-const obj = (properties, required) => ({ type: 'object', properties, required });
+const obj = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', properties, required });
 
-const isUtf8 = (buf) => buf.equals(Buffer.from(buf.toString('utf8'), 'utf8'));
+const isUtf8 = (buf: Buffer) => buf.equals(Buffer.from(buf.toString('utf8'), 'utf8'));
 
 // Magic-byte image detection: the MIME set the LLM backend is guaranteed to
 // decode (the same set the web UI sends, webui/image.ts). Returns the MIME or null.
 const IMAGE_MAGIC = [
-  { mime: 'image/png', test: (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
-  { mime: 'image/jpeg', test: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-  { mime: 'image/webp', test: (b) => b.subarray(0, 4).toString('ascii') === 'RIFF' && b.subarray(8, 12).toString('ascii') === 'WEBP' },
-  { mime: 'image/gif', test: (b) => b.subarray(0, 4).toString('ascii') === 'GIF8' }, // 87a/88a/89a
+  { mime: 'image/png', test: (b: Buffer) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
+  { mime: 'image/jpeg', test: (b: Buffer) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { mime: 'image/webp', test: (b: Buffer) => b.subarray(0, 4).toString('ascii') === 'RIFF' && b.subarray(8, 12).toString('ascii') === 'WEBP' },
+  { mime: 'image/gif', test: (b: Buffer) => b.subarray(0, 4).toString('ascii') === 'GIF8' }, // 87a/88a/89a
 ];
-const detectImageMime = (buf) =>
+const detectImageMime = (buf: Buffer) =>
   buf.length >= 12 ? (IMAGE_MAGIC.find((m) => m.test(buf))?.mime ?? null) : null;
 
 // A leading ~/ (or bare ~) expands to the user home — node:path.resolve does not.
-const fromHome = (p) => (p === '~' ? homedir() : p.startsWith('~/') ? join(homedir(), p.slice(2)) : p);
+const fromHome = (p: string) => (p === '~' ? homedir() : p.startsWith('~/') ? join(homedir(), p.slice(2)) : p);
 // Resolve a tool path: ~/ against the user home, then relative against the session cwd.
-const resolvePath = (cwd, p) => resolve(cwd, fromHome(p));
+const resolvePath = (cwd: string, p: string) => resolve(cwd, fromHome(p));
 
 // --- Core tools -------------------------------------------------------------
 
@@ -86,7 +86,7 @@ const CMD_TIMEOUT_MS = 60_000;
 // Kill a command's whole process tree. `detached: true` made the child the
 // leader of its own process group (the sh plus everything it spawns), so
 // -pid names exactly that tree and can never reach the server.
-const killTree = (child) => {
+const killTree = (child: ChildProcess) => {
   if (!child.pid) return;
   try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
 };
@@ -109,17 +109,17 @@ const runCommand = (ctx, args) =>
     let out = '';
     let err = '';
     let code = 0;
-    let sig = null; // a signal death (kill, segfault) is a failure, not exit 0
+    let sig: NodeJS.Signals | null = null; // a signal death (kill, segfault) is a failure, not exit 0
     let done = false;
-    let drainTimer;
-    let timeoutTimer;
-    let outStream;
-    let errStream;
+    let drainTimer: NodeJS.Timeout | undefined;
+    let timeoutTimer: NodeJS.Timeout | undefined;
+    let outStream: WriteStream | undefined;
+    let errStream: WriteStream | undefined;
     // Output sinks: in-memory (capped) while awaited, temp-file once the
     // command is backgrounded past the timeout (the child keeps writing to
     // its pipe; only where we put the data changes).
-    let sinkOut = (d) => { if (out.length < MAX) out += d; };
-    let sinkErr = (d) => { if (err.length < MAX) err += d; };
+    let sinkOut = (d: Buffer) => { if (out.length < MAX) out += d; };
+    let sinkErr = (d: Buffer) => { if (err.length < MAX) err += d; };
     const onAbort = () => killTree(child);
     const reap = () => {
       clearTimeout(drainTimer);
@@ -131,7 +131,7 @@ const runCommand = (ctx, args) =>
       errStream?.end();
       live.delete(child.pid);
     };
-    const finish = (s) => {
+    const finish = (s: string) => {
       if (done) return;
       done = true;
       res(s);
@@ -150,8 +150,8 @@ const runCommand = (ctx, args) =>
       const id = randomUUID();
       outStream = createWriteStream(join(tmpdir(), `clown-cmd-${id}.out`));
       errStream = createWriteStream(join(tmpdir(), `clown-cmd-${id}.err`));
-      sinkOut = (d) => outStream.write(d);
-      sinkErr = (d) => errStream.write(d);
+      sinkOut = (d) => outStream!.write(d);
+      sinkErr = (d) => errStream!.write(d);
       res(`Command exceeded ${CMD_TIMEOUT_MS / 1000}s and is still running; it was left running in the background as PID ${child.pid}. ` +
         `Its stdout is being written to ${outStream.path} and its stderr to ${errStream.path} — check those files to monitor progress, ` +
         `and kill the process (e.g. \`kill ${child.pid}\`) when it is no longer needed.`);

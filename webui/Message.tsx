@@ -210,11 +210,11 @@ const NEAR_BOTTOM = 80;
 // smooth-scrolls back and re-pins. `pinned` mirrors `pinnedRef` (the ref is
 // what the layout effect reads). The transcript ends with the StatusStrip.
 export const Messages = ({ messages, running = false, cwd = '', todos = '' }) => {
-  const ref = useRef(null);
+  const ref = useRef<HTMLDivElement>(null);
   const [pinned, setPinned] = useState(true);
   const pinnedRef = useRef(true);
 
-  const isPinned = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM;
+  const isPinned = (el: HTMLDivElement) => el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM;
 
   const onScroll = () => {
     const el = ref.current;
