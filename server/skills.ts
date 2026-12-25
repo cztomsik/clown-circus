@@ -150,6 +150,6 @@ export const seedBuiltinSkills = () => {
     if (existsSync(file)) continue;
     mkdirSync(join(config.home, 'skills', name), { recursive: true });
     writeFileSync(file, content);
-    log(`seeded built-in skill: ${file}`);
+    log(`skills: seeded ${file}`);
   }
 };

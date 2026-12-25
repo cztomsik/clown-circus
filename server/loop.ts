@@ -65,7 +65,7 @@ export class Loop {
       this.end(status, error);
       if (status !== 'error') session.emit('done', { total_tokens: session.row.total_tokens });
     } catch (err) {
-      logErr(`[loop] session=${session.row.id} failed to finalize run:`, err);
+      logErr(`loop: ${session.row.id} failed to finalize`, err);
     }
   }
 

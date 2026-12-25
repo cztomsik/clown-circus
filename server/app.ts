@@ -26,7 +26,7 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
   });
   // The web UI assets are pre-built into webui/vendor/ by `npm run build`; the API works without them, but the UI shell would 404.
   for (const f of ['bundle.js', 'tailwind.css']) {
-    if (!existsSync(join(WEBUI_DIR, 'vendor', f))) logWarn(`webui/vendor/${f} missing — run 'npm run build'`);
+    if (!existsSync(join(WEBUI_DIR, 'vendor', f))) logWarn(`app: webui/vendor/${f} missing — run 'npm run build'`);
   }
   app.use(express.static(WEBUI_DIR));
 

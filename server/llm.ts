@@ -117,7 +117,7 @@ export const createCompletion = async ({ model, messages, tools, maxCompletionTo
   const choice = data.choices?.[0];
   if (!choice) throw new LlmError('http', 'LLM returned no choices');
   const usage = data.usage ?? {};
-  log(`[llm] completion provider=${provider.id} model=${modelId} total_tokens=${usage.total_tokens ?? 'n/a'}`);
+  log(`completion ${provider.id}/${modelId} @ ${usage.total_tokens ?? 'n/a'}`);
   return { message: choice.message, usage };
 };
 

@@ -38,9 +38,9 @@ const loadConfig = (argv = process.argv) => {
   if (!homeExplicit && !existsSync(dbFile) && existsSync(legacy)) {
     try {
       renameSync(legacy, dbFile);
-      log(`moved legacy ${legacy} -> ${dbFile}`);
+      log(`config: moved legacy ${legacy} -> ${dbFile}`);
     } catch (e) {
-      logWarn(`could not move legacy ${legacy}: ${e.message}`);
+      logWarn(`config: could not move legacy ${legacy}: ${e.message}`);
     }
   }
 

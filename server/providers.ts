@@ -7,7 +7,6 @@
 
 import { db } from './db.ts';
 import { HttpError } from './errors.ts';
-import { log } from './util.ts';
 
 // A provider row as the API returns it: no `api_key`, only `has_key`.
 const mask = (p) => ({
@@ -70,7 +69,6 @@ const create = (body: any = {}) => {
     created_at: new Date().toISOString(),
   };
   db.providerReplace(p);
-  log(`[providers] created ${p.id} -> ${p.base_url}`);
   return mask(p);
 };
 
@@ -85,7 +83,6 @@ const update = (id: string, body: any = {}) => {
     created_at: p.created_at,
   };
   db.providerReplace(next);
-  log(`[providers] updated ${next.id}`);
   return mask(next);
 };
 
@@ -94,7 +91,6 @@ const update = (id: string, body: any = {}) => {
 const remove = (id: string) => {
   get(id);
   db.providerDelete(id);
-  log(`[providers] deleted ${id}`);
 };
 
 export const providers = {
