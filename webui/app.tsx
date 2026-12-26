@@ -156,9 +156,11 @@ const App = () => {
     refresh();
   };
 
+  // Create from the sidebar modal's cwd; resolves to whether it succeeded —
+  // the modal closes only then (failures flash and keep it open).
   const onNew = async (cwd: string) => {
-    if (current && view?.id !== current) return;
-    if (!modelRef) { flashMsg('no models available — check the LLM endpoint'); return; }
+    if (current && view?.id !== current) return false;
+    if (!modelRef) { flashMsg('no models available — check the LLM endpoint'); return false; }
     try {
       let s;
       try {
@@ -166,12 +168,13 @@ const App = () => {
       } catch (err) {
         // A 404 on create means missing cwd (or a gone provider): offer to create the folder and retry.
         if (err.code !== 'not_found') throw err;
-        if (!confirm(`folder ${cwd} does not exist — create it?`)) return;
+        if (!confirm(`folder ${cwd} does not exist — create it?`)) return false;
         s = await api.sessions.create({ cwd, model: modelRef, reasoning_effort: effort, create: true });
       }
       await refresh();
       select(s.id);
-    } catch (err) { flashMsg(err.message); }
+      return true;
+    } catch (err) { flashMsg(err.message); return false; }
   };
 
   const handleAction = async (name: string, arg: string | number | null = null) => {

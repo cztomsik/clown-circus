@@ -12,7 +12,7 @@ export const IconBtn = ({ cls = '', children, ...rest }) => (
   <button type="button" class={`${ICON_BTN} ${cls}`} {...rest}>{children}</button>
 );
 
-// Gradient primary (filled) button — the one real CTA per view (the sidebar's "New Session").
+// Gradient primary (filled) button — the one real CTA per view (the new-session modal's Create).
 const PRIMARY = 'h-[34px] w-full rounded-lg text-white text-[.84rem] font-medium flex items-center justify-center gap-2 grad-accent cursor-pointer transition-[filter] hover:brightness-105';
 export const PrimaryBtn = ({ cls = '', children, ...rest }) => (
   <button type="button" class={`${PRIMARY} ${cls}`} {...rest}>{children}</button>

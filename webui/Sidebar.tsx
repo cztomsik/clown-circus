@@ -1,7 +1,9 @@
 import { Fragment } from 'preact';
+import { useState } from 'preact/hooks';
 import { baseName, sessionTitle, timeAgo, timeAgoShort } from './util';
-import { PrimaryBtn, StatusDot, Switch } from './primitives';
+import { IconBtn, StatusDot, Switch } from './primitives';
 import { IcChevronDown, IcPlus } from './icons';
+import { NewSession } from './NewSession';
 
 // ── session list item ─────────────────────────────────────────────────
 // One-line row: title (truncated) + optional project column (flat list) +
@@ -79,26 +81,25 @@ const SwitchRow = ({ label, on, onToggle }) => (
 export const Sidebar = ({ cls, sessions, current, onNew, onSelect, newCwd, setNewCwd,
                           showArchived, onToggleArchived, grouped, onToggleGrouped,
                           expanded, onToggleGroup }) => {
-  const submit = async (e) => {
-    e.preventDefault();
-    const c = newCwd.trim();
-    if (!c) return;
-    await onNew(c);
-  };
+  // The new-session modal (header `+`); the cwd input inside it binds to the
+  // app-level `newCwd` so the open session's cwd still pre-fills it.
+  const [showNew, setShowNew] = useState(false);
 
   return (
     <aside class={cls}>
-      {/* New session: gradient pill + cwd input */}
-      <div class="p-3.5 pb-2.5 flex flex-col gap-2">
-        <form class="flex flex-col gap-2" onSubmit={submit}>
-          <PrimaryBtn type="submit">
-            <IcPlus />
-            New Session
-          </PrimaryBtn>
-          <input value={newCwd} onInput={(e: any) => setNewCwd(e.target.value)} placeholder="/path/to/cwd" required autocomplete="off"
-                 class="text-ink bg-field border border-line rounded-lg py-2 px-3 text-[.82rem] focus:outline-none focus:border-accent" />
-        </form>
+      {/* Header row: the label follows the grouping (Projects/Sessions); `+`
+          opens the new-session modal. */}
+      <div class="flex items-center gap-1.5 pl-3.5 pr-2 pt-3 pb-1">
+        <span class="text-[.66rem] font-bold tracking-[.06em] uppercase text-text3">
+          {grouped ? 'Projects' : 'Sessions'}
+        </span>
+        <IconBtn cls="ml-auto w-[26px] h-[26px]" title="New session" onClick={() => setShowNew(true)}>
+          <IcPlus />
+        </IconBtn>
       </div>
+
+      <NewSession open={showNew} onClose={() => setShowNew(false)}
+                  cwd={newCwd} setCwd={setNewCwd} onNew={onNew} />
 
       {/* Session list */}
       <SessionList sessions={sessions} current={current} onSelect={onSelect} showArchived={showArchived}

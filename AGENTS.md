@@ -67,7 +67,8 @@ Flat: one file per concern, no per-feature subdirectories.
 | `webui/primitives.tsx` | Mini UI kit: `IconBtn`, `PrimaryBtn`, `StatusDot`, `Spinner`, `Switch`, `Modal`, `Menu` |
 | `webui/icons.tsx` | Every SVG icon, one named component each (stroke-based, inherit `currentColor`) |
 | `webui/Header.tsx` | Unified top bar: sidebar toggle, status + token readout, providers button, model picker, theme toggle, `×` close, `⋮` actions menu |
-| `webui/Sidebar.tsx` | Project-grouped session list + new-session form + "show archived" toggle |
+| `webui/Sidebar.tsx` | Project-grouped session list + Sessions/Projects header with the `+` that opens the new-session modal + "show archived" toggle |
+| `webui/NewSession.tsx` | New-session modal: cwd input + Create (the create flow itself lives in `app.tsx`'s `onNew`) |
 | `webui/Main.tsx` | Right-hand pane: error banner, transcript, composer |
 | `webui/Message.tsx` | Transcript rendering: user/assistant/tool blocks, collapsible tool-call pairs, ends with the status strip |
 | `webui/StatusStrip.tsx` | Joined status strip (last item of the transcript, scrolls with content): working spinner + elapsed clock while running, collapsible todo panel |

@@ -17,11 +17,14 @@ and the constraints it must keep satisfying. Per-file source map:
   selecting a session auto-unfolds its group). Items show a status dot
   (pulsing while running), the session's **auto-title** (server-set from the
   first user-sent message; cwd basename fallback), and a meta line (cwd,
-  status, last activity, message count). The new-session form (`cwd` input +
-  button — provider/model is picked in the header) posts to
+  status, last activity, message count). A header row — labeled
+  **Sessions**/**Projects** per the grouping toggle — carries the `+` that
+  opens the **new-session modal** (`NewSession.tsx`): a `cwd` input + Create
+  button (provider/model is picked in the header) posting to
   `POST /sessions`; a missing `cwd` answers `404` and the UI offers to
-  create the directory (retries with `create: true`). The field is
-  pre-set to the selected session's cwd. A "show archived" toggle (off by
+  create the directory (retries with `create: true`). The input is
+  pre-set to the selected session's cwd; the modal closes only on success.
+  A "show archived" toggle (off by
   default) reveals a flat, dimmed archived section; archived sessions are
   fully selectable.
 - **Header (unified top bar)** — one row: `☰` sidebar toggle, session
