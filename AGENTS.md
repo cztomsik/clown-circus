@@ -53,7 +53,7 @@ Flat: one file per concern, no per-feature subdirectories.
 | `server/manager.ts` | `SessionManager` registry: startup load (running/stopped → idle, `settle()` a dangling tool-batch tail), create/list/get/delete, in-memory hot state; gives each `Session` a fresh `Dispatcher` |
 | `server/session.ts` | `Session`: transcript (derived system prompt at `[0]`), the in-flight `Loop` (null when idle), all operations (`send/retry/…/stop/destroy`) — computes domain changes only, never touches DB or SSE directly |
 | `server/loop.ts` | `Loop` — the per-run agent loop: one LLM call → execute tool calls → repeat; owns the run's `running` + `AbortController`; converts every outcome to a terminal status via the session's run verbs, never throws |
-| `server/changes.ts` | The domain-change union (`message.appended`, `row.patched`, `run.completed`, …) — the only vocabulary state changes use |
+| `server/changes.ts` | The domain-change union (`message.appended`, `row.patched`, `run.completed`, …) + `rowPatchOf` (change → row fields, shared by store + apply) — the only vocabulary state changes use |
 | `server/dispatcher.ts` | `Dispatcher`: one synchronous dispatch — persist (one DB transaction) → apply in memory → publish; a destroyed session swallows further dispatches |
 | `server/store.ts` | `PersistenceStore` — the only code writing session state to SQLite; commits each change in one `db.transaction`, returns rowids + `last_activity` |
 | `server/hub.ts` | `SseHub` — per-session SSE source: seq + bounded 500-ring + fan-out, and the sole translator from domain changes to wire events |

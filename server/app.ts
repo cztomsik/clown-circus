@@ -219,7 +219,7 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
     // missed events replay; anything older is a gap the stream can't heal —
     // 410, and the client takes a new snapshot (no in-band history frame: a
     // live client can't desync, so rejection only ever happens on resume).
-    const hub = s.dispatcher.hub;
+    const hub = s.hub;
     let recs = [];
     const sinceRaw = req.query.since ?? req.headers['last-event-id'];
     if (sinceRaw !== undefined && sinceRaw !== '') {

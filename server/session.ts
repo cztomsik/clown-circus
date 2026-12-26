@@ -77,11 +77,17 @@ export class Session {
     return { ...this.row, message_count: this.messages.length };
   }
 
+  // The session's SSE source (the dispatcher's hub) — the stream endpoint
+  // attaches here; reading it is the one permitted direct touch.
+  get hub() {
+    return this.dispatcher.hub;
+  }
+
   detail() {
     // Single-threaded, so state + seq is an atomic snapshot; `event_seq` is the
     // position from which the client's live SSE stream begins (it also rides
     // along in create/fork responses, where the client ignores it).
-    return { ...this.meta(), messages: this.messages, event_seq: this.dispatcher.hub.seq };
+    return { ...this.meta(), messages: this.messages, event_seq: this.hub.seq };
   }
 
   // --- Dispatch ------------------------------------------------------------
@@ -188,20 +194,20 @@ export class Session {
 
   // --- Operations -----------------------------------------------------------
 
-  appendUser(text) {
-    this.append({ role: 'user', content: text });
+  appendUser(text, rowPatch?: any) {
+    this.append({ role: 'user', content: text }, rowPatch);
   }
 
-  // Append a user message and start the loop (fire-and-forget; 202).
+  // Append a user message and start the loop (fire-and-forget; 202). One
+  // dispatch carries the message + the row fields it implies — the title is
+  // set here (not appendUser) so compact's prompts can't claim it.
   send(text, model, reasoningEffort) {
     this.assertIdle();
-    // The first user message titles the session — set here (not appendUser) so compact's prompts can't claim it.
-    this.patchRow({
+    this.appendUser(text, {
       model,
       reasoning_effort: reasoningEffort,
       ...(this.row.title ? {} : { title: makeTitle(text) || null }),
     });
-    this.appendUser(text);
     void this.run();
   }
 

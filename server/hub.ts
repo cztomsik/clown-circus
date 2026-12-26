@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { exhaustive } from './changes.ts';
 import type { Change } from './changes.ts';
 
 const MAX_EVENTS = 500; // bounded per-session replay ring for SSE `?since`
@@ -44,11 +45,17 @@ export class SseHub {
     this.emitter.emit('event', rec);
   }
 
+  // A status event rides last_error from the applied row, so the client's
+  // banner updates on the transition, not on a later re-fetch.
+  statusEvent(status: string, row: any) {
+    this.publishEvent('status', { status, last_error: row.last_error });
+  }
+
   // Derive + publish the wire events for a committed change. `prevStatus` is
   // the session's status before the change, so a status event goes out only
   // when the status actually moved (a `run.completed` to the status the
   // session already reports is persistence-only, like the old setStatus).
-  // `row` is the session row after the change was applied, for last_error.
+  // `row` is the session row after the change was applied.
   publish(change: Change, { prevStatus, row }: { prevStatus: string; row: any }) {
     switch (change.kind) {
       case 'message.appended':
@@ -59,29 +66,34 @@ export class SseHub {
         break;
       case 'transcript.rewritten':
       case 'transcript.replaced': {
-        if (change.rowPatch.status && change.rowPatch.status !== prevStatus)
-          this.publishEvent('status', { status: change.rowPatch.status, last_error: row.last_error });
+        const status = change.rowPatch.status;
+        if (status && status !== prevStatus) this.statusEvent(status, row);
         this.publishEvent('refresh', {});
         break;
       }
-      case 'row.patched':
-        if ('status' in change.patch && change.patch.status !== prevStatus)
-          this.publishEvent('status', { status: change.patch.status, last_error: row.last_error });
+      case 'row.patched': {
+        const status = change.patch.status;
+        if (status && status !== prevStatus) this.statusEvent(status, row);
         break;
+      }
       case 'run.failed':
         this.publishEvent('error', { message: change.error });
-        if (prevStatus !== 'error')
-          this.publishEvent('status', { status: 'error', last_error: change.error });
+        if (prevStatus !== 'error') this.statusEvent('error', row);
         break;
       case 'run.completed':
-        if (change.status !== prevStatus)
-          this.publishEvent('status', { status: change.status, last_error: row.last_error });
+        if (change.status !== prevStatus) this.statusEvent(change.status, row);
         this.publishEvent('done', { total_tokens: change.total_tokens });
         break;
       case 'session.destroyed':
-        this.publishEvent('status', { status: 'stopped', last_error: row.last_error });
+        this.statusEvent('stopped', row);
         this.emitter.emit('end');
         break;
+      // No wire events: create/import are always dispatched quiet.
+      case 'session.created':
+      case 'transcript.imported':
+        break;
+      default:
+        exhaustive(change);
     }
   }
 }

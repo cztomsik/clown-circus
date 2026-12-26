@@ -1,3 +1,4 @@
+import { rowPatchOf, exhaustive } from './changes.ts';
 import type { Change, CommitResult } from './changes.ts';
 import type { Session } from './session.ts';
 import { store } from './store.ts';
@@ -37,11 +38,11 @@ export class Dispatcher {
   // is what publish sees, so memory and the wire carry the same objects.
   apply(session: Session, change: Change, result: CommitResult): Change {
     if (result.last_activity !== undefined) session.row.last_activity = result.last_activity;
+    Object.assign(session.row, rowPatchOf(change)); // the store's mapping, mirrored
     switch (change.kind) {
       case 'message.appended': {
         const message = { ...change.message, id: result.id };
         session.messages.push(message);
-        if (change.rowPatch) Object.assign(session.row, change.rowPatch);
         return { ...change, message };
       }
       case 'messages.removed':
@@ -52,22 +53,11 @@ export class Dispatcher {
           const i = session.messages.findIndex((m) => m.id === u.id);
           if (i !== -1) session.messages[i] = u.message;
         }
-        Object.assign(session.row, change.rowPatch);
         break;
       case 'transcript.replaced':
         // Keep array identity: an in-flight next() holds the array reference.
         session.messages[0] = change.system;
         session.messages.length = 1;
-        Object.assign(session.row, change.rowPatch);
-        break;
-      case 'row.patched':
-        Object.assign(session.row, change.patch);
-        break;
-      case 'run.completed':
-        Object.assign(session.row, { status: change.status, last_error: null });
-        break;
-      case 'run.failed':
-        Object.assign(session.row, { status: 'error', last_error: change.error });
         break;
       case 'transcript.imported': {
         const messages = change.messages.map((m, i) => ({ ...m, id: result.ids?.[i] }));
@@ -78,7 +68,14 @@ export class Dispatcher {
         session.destroyed = true;
         if (session.loop) session.loop.running = false; // reads as settled at once
         break;
-      // session.created: the row was already built by the caller.
+      // Row-only kinds: the assign above IS their whole apply.
+      case 'row.patched':
+      case 'run.completed':
+      case 'run.failed':
+      case 'session.created':
+        break;
+      default:
+        exhaustive(change);
     }
     return change;
   }
