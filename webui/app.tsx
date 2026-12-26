@@ -86,7 +86,15 @@ const App = () => {
     }
   };
 
-  const { view, patch } = useSessionView(current, { refresh, onFlash: flashMsg, onLoaded, onDeselect: closeSession });
+  // The view hook reports a vanished session (a 404 on its detail) by id; that
+  // 404 can land after we already moved on — a delete selects its successor in
+  // the same tick — so act only while the selection still owns the id.
+  const onViewGone = (id, message) => {
+    if (id !== hashIdRef.current) return;
+    flashMsg(message);
+    closeSession();
+  };
+  const { view, patch } = useSessionView(current, { refresh, onFlash: flashMsg, onLoaded, onDeselect: onViewGone });
   const { attachments, set: setAttachments, addFiles, removeAttachment } = useAttachments(flashMsg);
   const [sideOpen, setSideOpen] = useState(isWide);
   // Archived sessions are fetched (useSessions) but hidden by default; the sidebar toggle flips this. Not persisted.
@@ -256,12 +264,19 @@ const App = () => {
   };
 
   const del = async () => {
+    if (!current) return;
     if (!confirm(`delete session ${baseName(view?.cwd ?? '')}?`)) return;
+    // After the delete, jump to the same-project sibling that takes its place
+    // in the sidebar (list order = sidebar order), or the previous one when
+    // it was the project's last; deselect when no visible sibling remains.
+    const idx = sessions.findIndex((s) => s.id === current);
+    const cwd = sessions[idx]?.cwd;
+    const siblings = cwd ? sessions.filter((s) => s.id !== current && s.cwd === cwd && (showArchived || !s.archived)) : [];
+    const next = siblings.find((s) => sessions.indexOf(s) > idx) ?? siblings[siblings.length - 1] ?? null;
     try {
       await api.sessions.delete(current);
       try { localStorage.removeItem(inputKey(current)); } catch {}
-      closeSession();
-      await refresh();
+      if (next) select(next.id); else { closeSession(); refresh(); }
     } catch (err) { flashMsg(err.message); }
   };
 

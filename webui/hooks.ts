@@ -129,10 +129,13 @@ export const useModelsFor = (providerId) => {
 // anything that landed while the fetch was in flight). Selection, a `refresh`
 // event, a dropped stream, and a 410 gap all funnel into one `reload()`.
 // Cancelled generations ignore their responses and events, so rapid switching
-// can't clobber. Fetch failure: 404 → flash + deselect; other errors retry
-// with backoff (a network blip must not close an open session).
+// can't clobber. Fetch failure: 404 → onDeselect (the app decides); other
+// errors retry with backoff (a network blip must not close an open session).
 // `onLoaded` gets the raw detail once per successful generation load — the app
 // syncs newCwd/modelRef/effort from it (a callback, not a view-keyed effect).
+// `onDeselect(id, message)` reports a 404 on the detail; the app acts (flash +
+// close) only if the selection still owns the id — a self-delete has already
+// selected the successor by the time this 404 lands, and must not be clobbered.
 export const useSessionView = (current, { refresh, onFlash, onLoaded, onDeselect }) => {
   const [view, setView] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -178,7 +181,7 @@ export const useSessionView = (current, { refresh, onFlash, onLoaded, onDeselect
         connect(d.event_seq);
       } catch (err) {
         if (!live) return;
-        if (err.code === 'not_found') { onFlash(err.message); onDeselect(); return; }
+        if (err.code === 'not_found') { onDeselect(current, err.message); return; }
         clearTimeout(retryTimer);
         retryTimer = setTimeout(() => void load(), retryDelay);
         retryDelay = Math.min(retryDelay * 2, 10000);
