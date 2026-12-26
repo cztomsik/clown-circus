@@ -22,9 +22,13 @@ const SessionItem = ({ s, active, onSelect, showProject }) => (
 );
 
 // ── session list (grouped by project) ─────────────────────────────────
-const SessionList = ({ sessions, current, onSelect, showArchived, grouped, collapsed, onToggleGroup }) => {
+// Accordion: the open session's project is always expanded (derived from
+// `current`, so it can never be folded away), plus at most one more — the
+// user-expanded `expanded` cwd. Opening that one folds the previous.
+const SessionList = ({ sessions, current, onSelect, showArchived, grouped, expanded, onToggleGroup }) => {
   const visible = sessions.filter((s) => !s.archived);
   const archived = showArchived ? sessions.filter((s) => s.archived) : [];
+  const activeCwd = sessions.find((s) => s.id === current)?.cwd ?? null;
   const groups = new Map();
   for (const s of visible) {
     if (!groups.has(s.cwd)) groups.set(s.cwd, []);
@@ -36,17 +40,18 @@ const SessionList = ({ sessions, current, onSelect, showArchived, grouped, colla
     <div class="flex-1 overflow-y-auto px-2 py-1.5">
       {grouped
         ? [...groups].map(([cwd, ss]) => {
-          const isCollapsed = collapsed.includes(cwd);
+          const isOpen = cwd === activeCwd || cwd === expanded;
           return (
             <Fragment key={cwd}>
-              {/* collapsible group header: click to fold/unfold; folded groups show the count */}
+              {/* collapsible group header; folded groups show the count. The active
+                  project can't be folded — clicking its header is a no-op. */}
               <button class="w-full flex items-center gap-1.5 px-2.5 pt-3 pb-1 text-[.66rem] font-bold tracking-[.06em] uppercase text-text3 hover:text-dim transition-colors"
-                      onClick={() => onToggleGroup(cwd)}>
-                <span class={`transition-transform duration-150 ${isCollapsed ? '-rotate-90' : ''}`}><IcChevronDown /></span>
+                      onClick={() => { if (cwd !== activeCwd) onToggleGroup(cwd); }}>
+                <span class={`transition-transform duration-150 ${isOpen ? '' : '-rotate-90'}`}><IcChevronDown /></span>
                 <span class="truncate">{baseName(cwd)}</span>
-                {isCollapsed ? <span class="ml-auto opacity-70">{ss.length}</span> : null}
+                {isOpen ? null : <span class="ml-auto opacity-70">{ss.length}</span>}
               </button>
-              {isCollapsed ? null : items(ss)}
+              {isOpen ? items(ss) : null}
             </Fragment>
           );
         })
@@ -72,7 +77,7 @@ const SwitchRow = ({ label, on, onToggle }) => (
 // ── sidebar ───────────────────────────────────────────────────────────
 export const Sidebar = ({ cls, sessions, current, onNew, onSelect, newCwd, setNewCwd,
                           showArchived, onToggleArchived, grouped, onToggleGrouped,
-                          collapsed, onToggleGroup }) => {
+                          expanded, onToggleGroup }) => {
   const submit = async (e) => {
     e.preventDefault();
     const c = newCwd.trim();
@@ -96,7 +101,7 @@ export const Sidebar = ({ cls, sessions, current, onNew, onSelect, newCwd, setNe
 
       {/* Session list */}
       <SessionList sessions={sessions} current={current} onSelect={onSelect} showArchived={showArchived}
-                   grouped={grouped} collapsed={collapsed} onToggleGroup={onToggleGroup} />
+                   grouped={grouped} expanded={expanded} onToggleGroup={onToggleGroup} />
 
       {/* Toggles (iOS switches) */}
       <div class="px-4 py-2 border-t border-hairline flex flex-col gap-0.5">

@@ -96,10 +96,12 @@ const App = () => {
   const [showArchived, setShowArchived] = useState(false);
   // Group the sidebar by project (cwd); persisted (see useLocalStorage).
   const [grouped, setGrouped] = useLocalStorage('clown-circus-grouped', true);
-  // Cwds of the folded project groups (only meaningful when `grouped`); persisted like the sidebar state.
-  const [collapsed, setCollapsed] = useLocalStorage<string[]>('clown-circus-collapsed', []);
-  const toggleGroup = (cwd: string) =>
-    setCollapsed((c) => (c.includes(cwd) ? c.filter((x) => x !== cwd) : [...c, cwd]));
+  // The one user-expanded project group — an accordion: opening one folds the
+  // previous (so a single cwd suffices, not a set). Transient, never persisted.
+  // The open session's project is expanded on top of this by derivation (see
+  // Sidebar), which is why folding the active group is a no-op there.
+  const [expandedCwd, setExpandedCwd] = useState<string | null>(null);
+  const toggleGroup = (cwd: string) => setExpandedCwd((x) => (x === cwd ? null : cwd));
 
   // Pre-fill an *empty* ref with the first model (a set ref — even a stale one
   // — is the truth and is never rewritten). Gated on `forProvider`: while a
@@ -143,13 +145,6 @@ const App = () => {
     const s = current ? sessions.find((x) => x.id === current) : null;
     if (s && view?.title !== s.title) patch({ title: s.title });
   }, [sessions, current, view?.title]);
-
-  // The open session is always visible: selecting it unfolds its project group (already in the polled list).
-  useEffect(() => {
-    if (!current) return;
-    const s = sessions.find((x) => x.id === current);
-    if (s) setCollapsed((c) => (c.includes(s.cwd) ? c.filter((x) => x !== s.cwd) : c));
-  }, [current]);
 
   // Select: the view hook owns the detail fetch + stream lifecycle — this is
   // just the hash write, the state flip, the drawer collapse, and the list refresh.
@@ -305,7 +300,7 @@ const App = () => {
                      onNew={onNew} onSelect={select} newCwd={newCwd} setNewCwd={setNewCwd}
                      showArchived={showArchived} onToggleArchived={() => setShowArchived((v) => !v)}
                      grouped={grouped} onToggleGrouped={() => setGrouped((v) => !v)}
-                     collapsed={collapsed} onToggleGroup={toggleGroup} />
+                     expanded={expandedCwd} onToggleGroup={toggleGroup} />
             <div class="flex-1 bg-black/50 md:hidden" onClick={() => setSideOpen(false)}></div>
           </div>
         ) : null}
