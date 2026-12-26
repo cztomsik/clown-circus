@@ -123,9 +123,11 @@ Migrations are idempotent DDL plus `user_version`-gated steps, all in
 
 An in-memory `Session` = the DB row + the loaded transcript (system prompt
 prepended) + the in-flight `Loop` (owns `running` + `AbortController`; null
-when idle) + the `EventEmitter` that feeds SSE. **`SessionMeta`** — what
-listings expose — is the row plus `message_count`; the raw messages are not
-included in list responses.
+when idle) + a `Dispatcher` — the only path state changes take to the DB
+and SSE (persist in one transaction → apply in memory → publish). `Session`
+computes domain changes (`server/changes.ts`); `store.ts` writes, `hub.ts`
+emits. **`SessionMeta`** — what listings expose — is the row plus
+`message_count`; the raw messages are not included in list responses.
 
 - `title` is set **once**, from the first user-*sent* message (whitespace
   collapsed, 80-char cap), so internal prompts (compact) can't claim it;
@@ -155,7 +157,10 @@ stays fully addressable by id.
 
 **Persistence is continuous**: the DB is the system of record, so state is
 written on every transition (create, message, status change, error, delete)
-— not an optional auto-save.
+— not an optional auto-save. Every transition is one synchronous dispatch:
+the store commits it in a single SQLite transaction, then the in-memory
+state is applied, then the SSE event publishes — a failed write leaves
+neither memory nor the stream changed.
 
 **Restart semantics**: at startup all sessions load into memory. A session
 persisted as `running`/`stopped` (killed mid-run) resets to `idle`, and its
@@ -285,13 +290,13 @@ dependencies. The authoritative description is [WEB_UI.md](WEB_UI.md).
 Once a send starts, the loop is:
 
 ```
-running = true; emit status=running
+begin()                              # dispatch: status=running
 loop:
-    turn = next()                     # one LLM call; the assistant msg is appended (persist + emit `message`)
+    turn = next()                     # one LLM call; the assistant msg is dispatched (persist + emit `message`)
     if !turn.tool_calls: break
     for tc in turn.tool_calls:        # the abort signal is checked between calls
-        tools[tc.name](tc.args)       # a role=tool result is appended (persist + emit `message`)
-emit status=idle, done
+        tools[tc.name](tc.args)       # a role=tool result is dispatched (persist + emit `message`)
+finish(status)                       # dispatch: status=idle|stopped, done
 ```
 
 - `next()` is one chat completion: the model ref resolved to endpoint + model

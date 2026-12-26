@@ -219,11 +219,12 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
     // missed events replay; anything older is a gap the stream can't heal —
     // 410, and the client takes a new snapshot (no in-band history frame: a
     // live client can't desync, so rejection only ever happens on resume).
+    const hub = s.dispatcher.hub;
     let recs = [];
     const sinceRaw = req.query.since ?? req.headers['last-event-id'];
     if (sinceRaw !== undefined && sinceRaw !== '') {
       const since = Number(sinceRaw) || 0;
-      recs = s.eventsSince(since);
+      recs = hub.eventsSince(since);
       if (recs[0]?.seq > since + 1)
         throw new HttpError(410, 'replay_gap', 'event backlog no longer covered — refetch the session');
     }
@@ -237,19 +238,19 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
     // Flush the headers at once — without a body write they'd wait for the
     // first event or heartbeat, delaying the browser's stream "open".
     res.flushHeaders();
-    if (req.query.ping === 'true' || req.query.ping === '1') sseFrame(res, { seq: s.seq, event: 'pong', data: {} });
+    if (req.query.ping === 'true' || req.query.ping === '1') sseFrame(res, { seq: hub.seq, event: 'pong', data: {} });
     for (const rec of recs) sseFrame(res, rec);
 
     const onEvent = (rec) => sseFrame(res, rec);
     const onEnd = () => res.end();
-    s.emitter.on('event', onEvent);
-    s.emitter.on('end', onEnd);
+    hub.on('event', onEvent);
+    hub.on('end', onEnd);
 
     const hb = setInterval(() => sseWrite(res, ': keep-alive\n\n'), HEARTBEAT_MS);
     req.on('close', () => {
       clearInterval(hb);
-      s.emitter.off('event', onEvent);
-      s.emitter.off('end', onEnd);
+      hub.off('event', onEvent);
+      hub.off('end', onEnd);
       if (!res.writableEnded) res.end();
     });
   });

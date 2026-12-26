@@ -1,10 +1,9 @@
-import { EventEmitter } from 'node:events';
 import { buildSystemPrompt } from './prompt.ts';
 import { Loop } from './loop.ts';
 import { HttpError } from './errors.ts';
-import { db } from './db.ts';
+import type { Dispatcher } from './dispatcher.ts';
+import type { Change } from './changes.ts';
 
-const MAX_EVENTS = 500; // bounded per-session replay ring for SSE `?since`
 // trim() replaces tool results longer than this with a marker.
 const TOOL_RESULT_KEEP_BYTES = 1024;
 
@@ -37,19 +36,18 @@ const makeTitle = (content) => {
 };
 
 // A session: persisted `row`, the transcript (system prompt in memory at [0] +
-// stored messages, one `messages` row each, rowid as `id`), the in-flight
-// `Loop` on `loop` (owns the running guard + abort), and the SSE emitter.
+// stored messages), the in-flight `Loop` on `loop` (owns the running guard +
+// abort), and the Dispatcher — the only path state changes take to the DB
+// and to SSE. This class computes changes; it never touches either directly.
 export class Session {
   row: any; // persisted state, in `sessions` row shape (see db.ts)
   messages: any[];
   compacting: boolean;
   destroyed: boolean;
   loop: Loop | null;
-  emitter: EventEmitter;
-  seq: number;
-  events: any[];
+  dispatcher: Dispatcher;
 
-  constructor({ row, transcript = [] }) {
+  constructor({ row, transcript = [], dispatcher }) {
     // Callers pass a fresh row (create/_load/fork); the session owns + mutates it.
     this.row = row;
     this.messages = [
@@ -65,16 +63,7 @@ export class Session {
     this.compacting = false;
     this.destroyed = false;
     this.loop = null;
-    this.emitter = new EventEmitter();
-    this.emitter.setMaxListeners(0);
-    // Seed the seq from the clock (per process): a stale cross-process `since`
-    // from an older server process is then always far below this stream's ring
-    // and gets cleanly 410'd instead of replaying the wrong process's events.
-    // A clock rollback — or a double restart in the same millisecond — breaks
-    // the ordering; the worst case is transient (a rejected resume heals on
-    // the client's next snapshot reload).
-    this.seq = Date.now();
-    this.events = [];
+    this.dispatcher = dispatcher;
   }
 
   // Single-flight run flag: the in-flight Loop's `running` (no loop → idle).
@@ -82,7 +71,7 @@ export class Session {
     return this.loop?.running ?? false;
   }
 
-  // --- Views / persistence --------------------------------------------------
+  // --- Views ---------------------------------------------------------------
 
   meta() {
     return { ...this.row, message_count: this.messages.length };
@@ -92,82 +81,69 @@ export class Session {
     // Single-threaded, so state + seq is an atomic snapshot; `event_seq` is the
     // position from which the client's live SSE stream begins (it also rides
     // along in create/fork responses, where the client ignores it).
-    return { ...this.meta(), messages: this.messages, event_seq: this.seq };
+    return { ...this.meta(), messages: this.messages, event_seq: this.dispatcher.hub.seq };
   }
 
-  // Upsert the row, bumping last_activity — a persist IS activity; `touch: false` for writes that aren't (startup reload).
-  persist(touch = true) {
-    if (this.destroyed) return; // a deleted session must not resurrect its row
-    if (touch) this.row.last_activity = new Date().toISOString();
-    db.upsertSession(this.row);
+  // --- Dispatch ------------------------------------------------------------
+
+  dispatch(change: Change) {
+    this.dispatcher.dispatch(this, change);
   }
 
-  // --- Transcript edits (memory + DB + SSE in one place) --------------------
+  // Insert this session's row (create only). `initialize` because the
+  // Session object already exists in memory; this makes it durable.
+  initialize() {
+    this.dispatch({ kind: 'session.created', quiet: true });
+  }
 
-  // Append a message: push, DB row, `message` SSE event, persist.
-  append(msg) {
-    if (this.destroyed) return; // a deleted session's wind-down must not (re)insert rows
-    const id = db.insertMessage(this.row.id, JSON.stringify(msg));
-    msg.id = id; // the rowid is the message's identity (`remove` filters on it)
-    this.messages.push(msg);
-    this.emit('message', { message: msg });
-    this.persist();
+  // Patch the row — the one way row fields change. Emits `status` only when
+  // the status actually moves; `touch: false` keeps the stored last_activity.
+  patchRow(patch, opts: { touch?: boolean; quiet?: boolean } = {}) {
+    this.dispatch({ kind: 'row.patched', patch, ...opts });
+  }
+
+  // Append a message: durable + visible before the caller advances.
+  append(msg, rowPatch?: any) {
+    this.dispatch({ kind: 'message.appended', message: msg, rowPatch });
+  }
+
+  // Remove messages[start..end) — the single removal path; `start` is clamped
+  // at 1 so the system prompt (index 0) survives. Returns the removed rowids.
+  removeRange(start, end, opts: { touch?: boolean; quiet?: boolean } = {}) {
+    start = Math.max(start, 1);
+    end = Math.min(end, this.messages.length);
+    const ids = this.messages.slice(start, end).map((m) => m.id);
+    if (ids.length) this.dispatch({ kind: 'messages.removed', start, end, ids, ...opts });
+    return ids;
+  }
+
+  // Index of the first message of the trailing run (assistant/tool messages
+  // back to the last user message); the system prompt (index 0) survives.
+  trailingRunStart() {
+    let start = this.messages.length;
+    while (start > 1 && (this.messages[start - 1].role === 'assistant'
+       || this.messages[start - 1].role === 'tool')) start--;
+    return start;
   }
 
   // Strip the trailing run (assistant/tool messages back to the last user message).
   popTrailing() {
-    let start = this.messages.length;
-    while (start > 1 && (this.messages[start - 1].role === 'assistant'
-       || this.messages[start - 1].role === 'tool')) start--;
-    return this.removeRange(start, this.messages.length);
+    return this.removeRange(this.trailingRunStart(), this.messages.length);
   }
 
   truncateTo(i) {
     return this.removeRange(i, this.messages.length);
   }
 
-  // Remove messages[start..end) from memory + DB — the single removal path;
-  // `start` is clamped at 1 so the system prompt (index 0) survives.
-  removeRange(start, end) {
-    start = Math.max(start, 1);
-    const gone = this.messages.splice(start, end - start).map((m) => m.id);
-    if (gone.length) db.deleteMessages(gone);
-    return gone;
-  }
-
-  // Append deep copies of `msgs` (memory + DB, no events) — a forked transcript is independent of the source's objects.
+  // Import deep copies of `msgs` (a forked transcript is independent of the
+  // source's objects); the row + messages land in one transaction.
   importTranscript(msgs) {
-    for (const m of msgs) {
+    const copies = msgs.map((m) => {
       const copy = JSON.parse(JSON.stringify(m)); // round-trip = deep copy
       delete copy.id;
-      copy.id = db.insertMessage(this.row.id, JSON.stringify(copy));
-      this.messages.push(copy);
-    }
-  }
-
-  // The transcript was rewritten wholesale (not by pure deletion): bodyless
-  // `refresh` — the client refetches the detail.
-  emitRefresh() {
-    this.emit('refresh', {});
-  }
-
-  // Tell the client which messages were deleted (by rowid); a no-op edit emits nothing.
-  emitRemove(ids) {
-    if (ids.length) this.emit('remove', { ids });
-  }
-
-  // --- Events (SSE source) --------------------------------------------------
-
-  emit(event, data) {
-    this.seq += 1;
-    const rec = { seq: this.seq, event, data };
-    this.events.push(rec);
-    if (this.events.length > MAX_EVENTS) this.events.shift();
-    this.emitter.emit('event', rec);
-  }
-
-  eventsSince(seq) {
-    return this.events.filter((e) => e.seq > seq);
+      return copy;
+    });
+    this.dispatch({ kind: 'transcript.imported', messages: copies, quiet: true });
   }
 
   // --- Lifecycle ------------------------------------------------------------
@@ -176,33 +152,38 @@ export class Session {
     if (this.running || this.compacting) throw new HttpError(409, 'session_busy', 'session is busy; stop it first');
   }
 
-  setStatus(status) {
-    const changed = this.row.status !== status;
-    this.row.status = status;
-    // last_error rides along so the client's banner updates on the transition, not on a later re-fetch.
-    if (changed) this.emit('status', { status, last_error: this.row.last_error });
-    this.persist();
-  }
-
   // Clear last_error (it described the removed tail) and settle to idle —
   // unless a stop is in flight, where the loop's wind-down is authoritative.
   settleIdle() {
-    this.row.last_error = null;
-    if (!this.running) this.setStatus('idle');
+    this.patchRow({ last_error: null, ...(this.running ? {} : { status: 'idle' }) });
   }
 
   stop() {
     if (!this.running) return;
-    this.setStatus('stopped'); // immediate + truthful for the caller
+    this.patchRow({ status: 'stopped' }); // immediate + truthful for the caller
     this.loop.controller.abort('stop');
   }
 
   destroy() {
-    this.destroyed = true; // set before stop(): the wind-down loop must not (re)write
-    this.stop();
-    if (this.loop) this.loop.running = false; // a running session reads as settled at once
-    this.emit('status', { status: 'stopped', last_error: this.row.last_error });
-    this.emitter.emit('end');
+    if (this.loop) this.loop.controller.abort('stop');
+    // One change: row deleted (messages cascade), `status: stopped` + `end`
+    // published, and the session marked destroyed — a wind-down loop's
+    // later dispatches are swallowed by the dispatcher.
+    this.dispatch({ kind: 'session.destroyed' });
+  }
+
+  // --- Run outcomes (Loop's verbs) ------------------------------------------
+
+  begin() {
+    this.patchRow({ last_error: null, status: 'running' });
+  }
+
+  finish(status) {
+    this.dispatch({ kind: 'run.completed', status, total_tokens: this.row.total_tokens });
+  }
+
+  fail(error) {
+    this.dispatch({ kind: 'run.failed', error });
   }
 
   // --- Operations -----------------------------------------------------------
@@ -214,11 +195,12 @@ export class Session {
   // Append a user message and start the loop (fire-and-forget; 202).
   send(text, model, reasoningEffort) {
     this.assertIdle();
-    this.row.model = model;
-    this.row.reasoning_effort = reasoningEffort;
-    this.persist();
     // The first user message titles the session — set here (not appendUser) so compact's prompts can't claim it.
-    if (!this.row.title) this.row.title = makeTitle(text) || null;
+    this.patchRow({
+      model,
+      reasoning_effort: reasoningEffort,
+      ...(this.row.title ? {} : { title: makeTitle(text) || null }),
+    });
     this.appendUser(text);
     void this.run();
   }
@@ -232,8 +214,7 @@ export class Session {
 
   retry() {
     this.assertIdle();
-    this.emitRemove(this.popTrailing());
-    this.persist();
+    this.popTrailing();
     void this.run();
   }
 
@@ -243,22 +224,21 @@ export class Session {
     this.assertIdle();
     const i = this.messages.findLastIndex((m) => m.role === 'assistant');
     if (i === -1) throw new HttpError(400, 'bad_request', 'no assistant message to retry');
-    this.emitRemove(this.truncateTo(i));
-    this.persist();
+    this.truncateTo(i);
     void this.run();
   }
 
   // Roll a mid-turn transcript back to a valid boundary: a trailing assistant
   // message with unanswered tool_calls is stripped with its partial results (a
   // dangling tool_call 400s the LLM). The fix for mid-batch stops, crash restarts, and fork copies. Completed transcripts are untouched.
-  settle() {
+  settle(opts: { touch?: boolean; quiet?: boolean } = {}) {
     let i = this.messages.length - 1;
     while (i >= 0 && this.messages[i].role === 'tool') i--;
     const a = this.messages[i];
     if (!a || a.role !== 'assistant' || !a.tool_calls?.length) return [];
     const answered = new Set(this.messages.slice(i + 1).map((m) => m.tool_call_id));
     const partial = a.tool_calls.some((tc) => !answered.has(tc.id));
-    return partial ? this.truncateTo(i) : [];
+    return partial ? this.removeRange(i, this.messages.length, opts) : [];
   }
 
   init() {
@@ -267,16 +247,16 @@ export class Session {
 
   undo() {
     this.stop();
-    const ids = this.popTrailing();
+    // One removal for the trailing run + the last user message that fed it,
+    // so the client gets a single `remove` for the whole undo.
+    let start = this.trailingRunStart();
     let undone = '';
-    const last = this.messages.at(-1);
-    if (this.messages.length > 1 && last.role === 'user') {
-      undone = textOf(last.content);
-      ids.push(...this.removeRange(this.messages.length - 1, this.messages.length));
+    if (start > 1 && this.messages[start - 1].role === 'user') {
+      undone = textOf(this.messages[start - 1].content);
+      start--;
     }
+    this.removeRange(start, this.messages.length);
     this.settleIdle();
-    this.emitRemove(ids);
-    this.persist();
     return undone;
   }
 
@@ -288,22 +268,20 @@ export class Session {
     if (i === -1) throw new HttpError(400, 'bad_request', 'no tool-calling turn to undo');
     let j = i + 1;
     while (j < this.messages.length && this.messages[j].role === 'tool') j++;
-    const ids = this.removeRange(i, j);
+    this.removeRange(i, j);
     this.settleIdle();
-    this.emitRemove(ids);
-    this.persist();
   }
 
   clear() {
     this.stop();
-    // Truncate in place (keep array identity) so an in-flight `next()` can't strand
-    // a stale append; also re-derives the system prompt, drops the title, settles.
-    this.row.title = null;
-    this.removeRange(1, this.messages.length);
-    this.messages[0] = { role: 'system', content: buildSystemPrompt(this.row.cwd) };
-    this.settleIdle();
-    this.emitRefresh();
-    this.persist();
+    // Wholesale rewrite in one change: stored messages deleted, system prompt
+    // re-derived, title dropped, settled — the client gets `refresh`, not `remove`.
+    this.dispatch({
+      kind: 'transcript.replaced',
+      system: { role: 'system', content: buildSystemPrompt(this.row.cwd) },
+      ids: this.messages.slice(1).map((m) => m.id),
+      rowPatch: { title: null, last_error: null, ...(this.running ? {} : { status: 'idle' }) },
+    });
   }
 
   // Trim in place, keeping the last `k` turns: earlier turns lose bulky tool
@@ -313,9 +291,9 @@ export class Session {
     this.stop();
     const n = Math.max(0, countTurns(this.messages) - k); // turns to trim
     const boundary = turnBoundary(this.messages, n);
+    const updates = [];
     let truncatedResults = 0;
     let reasoningRemoved = 0;
-    const changed = [];
     for (let i = 0; i < boundary; i++) {
       const m = this.messages[i];
       if (m.role === 'tool') {
@@ -323,29 +301,29 @@ export class Session {
         const bytes = Buffer.byteLength(
           typeof m.content === 'string' ? m.content : JSON.stringify(m.content), 'utf8');
         if (bytes > TOOL_RESULT_KEEP_BYTES) {
-          m.content = `[tool result truncated — was ${bytes} bytes]`;
+          updates.push({ id: m.id, message: { ...m, content: `[tool result truncated — was ${bytes} bytes]` } });
           truncatedResults += 1;
-          changed.push(i);
         }
       } else if (m.role === 'assistant'
                  && ('reasoning_content' in m || 'reasoning' in m)) {
-        delete m.reasoning_content;
-        delete m.reasoning;
+        const copy = { ...m };
+        delete copy.reasoning_content;
+        delete copy.reasoning;
+        updates.push({ id: m.id, message: copy });
         reasoningRemoved += 1;
-        changed.push(i);
       }
     }
-    for (const i of changed) db.updateMessage(this.messages[i].id, JSON.stringify(this.messages[i]));
-    this.settleIdle();
-    this.emitRefresh();
-    this.persist();
+    this.dispatch({
+      kind: 'transcript.rewritten',
+      updates,
+      rowPatch: { last_error: null, ...(this.running ? {} : { status: 'idle' }) },
+    });
     return { keep: k, trimmed: n, truncatedResults, reasoningRemoved };
   }
 
   // Flag archived (metadata-only, allowed while running) — hidden from the default `GET /sessions` list.
   setArchived(archived) {
-    this.row.archived = !!archived;
-    this.persist();
+    this.patchRow({ archived: !!archived });
   }
 
   // Summarize-then-replace compaction; synchronous so assertIdle() (409) propagates to HTTP.
@@ -374,14 +352,11 @@ export class Session {
         `<compacted summary>\n${last.content ?? ''}\n</compacted summary>`;
       const keep = this.row.title; // compacting continues the conversation,
       this.clear();                // but clear() drops the title — restore it
-      this.row.title = keep;
+      if (keep) this.patchRow({ title: keep });
       this.appendUser(fmt);
       await this.run();
     } catch (err) {
-      this.row.status = 'error';
-      this.row.last_error = err?.message ?? String(err);
-      this.emit('error', { message: this.row.last_error });
-      try { this.persist(); } catch { /* a DB failure at finalize must not reject the run */ }
+      try { this.fail(err?.message ?? String(err)); } catch { /* a DB failure at finalize must not reject the run */ }
     } finally {
       this.compacting = false;
     }

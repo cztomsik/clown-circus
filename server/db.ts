@@ -150,12 +150,26 @@ const openDb = (dbFile: string) => {
 
   const updateMessage = (id: number, data: string) => db.prepare('UPDATE messages SET data = ? WHERE id = ?').run(data, id);
 
+  // Single-level transaction for multi-write changes (dispatcher commits):
+  // all writes land or none do; a throw rolls back and propagates.
+  const transaction = (fn) => {
+    db.exec('BEGIN');
+    try {
+      const r = fn();
+      db.exec('COMMIT');
+      return r;
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  };
+
   const allSessions = () => db.prepare('SELECT * FROM sessions').all();
 
   // Message rows go with the session (ON DELETE CASCADE, foreign_keys ON).
   const deleteSession = (id: string) => db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
 
-  return { close: () => db.close(), upsertSession, allSessions, allMessages, insertMessage, deleteMessages, updateMessage, deleteSession,
+  return { close: () => db.close(), transaction, upsertSession, allSessions, allMessages, insertMessage, deleteMessages, updateMessage, deleteSession,
            providerAll, providerReplace, providerDelete };
 };
 

@@ -50,9 +50,13 @@ Flat: one file per concern, no per-feature subdirectories.
 | `server/config.ts` | CLI flags → env fallbacks → defaults (`port`, `host`, `dbFile`, `timeoutMs`) |
 | `server/app.ts` | Express app: all REST routes, the SSE endpoint, 404 fallback, error-mapping middleware |
 | `server/db.ts` | `node:sqlite` wrapper: DDL + `user_version` migrations; the session/message/provider row helpers |
-| `server/manager.ts` | `SessionManager` registry: startup load (running/stopped → idle, `settle()` a dangling tool-batch tail), create/list/get/delete, in-memory hot state |
-| `server/session.ts` | `Session`: transcript (derived system prompt at `[0]`), the in-flight `Loop` (null when idle), `EventEmitter` + bounded seq ring, all operations (`send/retry/…/stop/destroy`) + persistence |
-| `server/loop.ts` | `Loop` — the per-run agent loop: one LLM call → execute tool calls → repeat; owns the run's `running` + `AbortController`; converts every outcome to a terminal status, never throws |
+| `server/manager.ts` | `SessionManager` registry: startup load (running/stopped → idle, `settle()` a dangling tool-batch tail), create/list/get/delete, in-memory hot state; gives each `Session` a fresh `Dispatcher` |
+| `server/session.ts` | `Session`: transcript (derived system prompt at `[0]`), the in-flight `Loop` (null when idle), all operations (`send/retry/…/stop/destroy`) — computes domain changes only, never touches DB or SSE directly |
+| `server/loop.ts` | `Loop` — the per-run agent loop: one LLM call → execute tool calls → repeat; owns the run's `running` + `AbortController`; converts every outcome to a terminal status via the session's run verbs, never throws |
+| `server/changes.ts` | The domain-change union (`message.appended`, `row.patched`, `run.completed`, …) — the only vocabulary state changes use |
+| `server/dispatcher.ts` | `Dispatcher`: one synchronous dispatch — persist (one DB transaction) → apply in memory → publish; a destroyed session swallows further dispatches |
+| `server/store.ts` | `PersistenceStore` — the only code writing session state to SQLite; commits each change in one `db.transaction`, returns rowids + `last_activity` |
+| `server/hub.ts` | `SseHub` — per-session SSE source: seq + bounded 500-ring + fan-out, and the sole translator from domain changes to wire events |
 | `server/llm.ts` | OpenAI-compatible chat client: `createCompletion()` (resolves the model ref into a provider row per request) + `listModels()`; `LlmError.kind` distinguishes stop-abort / timeout (504) / unreachable (502) |
 | `server/providers.ts` | Providers CRUD + `resolveRef()`; the `id` **is** the immutable name; keys masked to `has_key` in every response |
 | `server/prompt.ts` | `buildSystemPrompt(cwd)`: inlined base prompt (incl. the discovered skill list) + cwd's `AGENTS.md` + date + realpath |
@@ -90,7 +94,9 @@ The non-obvious rules (full detail in [SPEC.md](SPEC.md)):
   turns and tool calls.
 - **The DB is the system of record**: each message is INSERTed the moment it
   exists — and emitted as a granular SSE `message` *before* any tool side
-  effect runs; the session row is upserted on every other transition.
+  effect runs; the session row is upserted on every other transition. All
+  state changes go through the `Dispatcher` (persist → apply → publish);
+  `Session`/`Loop` compute changes, `store.ts` writes, `hub.ts` emits.
 - **Restart**: persisted `running`/`stopped` reset to `idle`; a dangling
   tool-batch tail (crash mid-run) is `settle()`d on load — the LLM 400s on
   an unanswered `tool_calls` message.

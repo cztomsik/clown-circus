@@ -4,9 +4,9 @@ import { config } from './config.ts';
 import { logErr } from './util.ts';
 
 // The agent loop: LLM turn (next) -> tool batch (accept), repeated until the
-// final turn. Never throws — every outcome becomes a terminal status + events.
-// Each appended message is persisted + emitted as a granular `message` event
-// the moment it exists, before the loop advances to the next turn.
+// final turn. Never throws — every outcome becomes a terminal status via the
+// session's run verbs. Each appended message is durable + emitted the moment
+// it exists, before the loop advances to the next turn.
 export class Loop {
   session;
   running; // single-flight: true from construction (Session.run drives the loop immediately) until end()
@@ -22,18 +22,13 @@ export class Loop {
     return this.controller.signal;
   }
 
-  begin() {
-    this.session.row.last_error = null;
-    this.session.setStatus('running');
-  }
-
   async run() {
     const session = this.session;
     let status = 'idle';
     let error = null;
 
     try {
-      this.begin();
+      session.begin();
       for (;;) {
         this.assertNotStopped();
         const toolCalls = await this.next(); // one LLM turn; appends the assistant msg
@@ -50,20 +45,17 @@ export class Loop {
       } else {
         status = 'error';
         error = err?.message ?? String(err);
-        session.emit('error', { message: error });
       }
     }
 
     // A stop can land mid-tool-batch, leaving a dangling tool_call tail: settle()
-    // rolls it back and the `remove` resyncs the client (a `message` event already
-    // went out for the partial result).
+    // rolls it back (a `message` event already went out for the partial result).
     // Finalizing (settle/end -> persist, emit) can hit a DB error; the run is
-    // fire-and-forget, so a throw here would be an unhandled rejection. end() set
-    // running=false before persist, so the session stays reusable if it fails.
+    // fire-and-forget, so a throw here would be an unhandled rejection. end() sets
+    // running=false before dispatching, so the session stays reusable if it fails.
     try {
-      if (status === 'stopped') session.emitRemove(session.settle());
+      if (status === 'stopped') session.settle();
       this.end(status, error);
-      if (status !== 'error') session.emit('done', { total_tokens: session.row.total_tokens });
     } catch (err) {
       logErr(`loop: ${session.row.id} failed to finalize`, err);
     }
@@ -71,8 +63,8 @@ export class Loop {
 
   end(status, error) {
     this.running = false;
-    this.session.row.last_error = error;
-    this.session.setStatus(status);
+    if (status === 'error') this.session.fail(error);
+    else this.session.finish(status);
   }
 
   // Assert the run hasn't been stopped; if it has, hand off to the
@@ -104,7 +96,6 @@ export class Loop {
       // Checked before the token update so a dropped turn doesn't also clobber
       // total_tokens.
       this.assertNotStopped();
-      if (usage.total_tokens) session.row.total_tokens = usage.total_tokens;
       const empty = (message.content == null || message.content === '') && !message.tool_calls?.length;
       // A truncated completion can yield tool_calls whose `arguments` is not
       // valid JSON (the string cut off mid-value). Persisting that message
@@ -117,7 +108,8 @@ export class Loop {
         try { JSON.parse(args); return false; } catch { return true; }
       });
       if (empty || corrupt) continue;
-      session.append(message);
+      // The token count rides along on the same dispatch as the message.
+      session.append(message, usage.total_tokens ? { total_tokens: usage.total_tokens } : undefined);
       return message.tool_calls ?? null;
     }
     throw new Error('LLM returned no usable completion');
