@@ -29,30 +29,31 @@ and the constraints it must keep satisfying. Per-file source map:
   fully selectable.
 - **Header (unified top bar)** — one row: `☰` sidebar toggle, session
   status + title + compact **token readout** (live from SSE `done`), the
-  **providers** (plug) button, the **model picker**, theme toggle, a `⋮`
+  **model picker** (which also manages providers), theme toggle, a `⋮`
   menu of **session-level** actions — `open in vscode` (client-side
   `vscode://` URI, the only non-REST item), `archive`/`unarchive`,
   `delete` — and a `×` close-session button. Conversation manipulation
   (`retry`, `compact`, `undo`, …) is **not** in the menu; it lives in the
   composer as slash commands.
-- **Model picker** (`ModelSelect.tsx`) — a select-styled button opening a
-  modal with: **provider tabs** (only when more than one provider exists),
-  a **model filter**, the browsed provider's model list (radio rows; an eye
-  badge marks models that accept image input — from
-  `architecture.input_modalities` when the provider exposes it, else assumed
-  capable), and a 4-way **reasoning-effort** toggle (`low`/`medium`/
-  `high`/`xhigh`). Pure client state: the picked `<provider>:<model>` ref +
-  effort ride in the body of every send and pre-fill from the open session's
-  last-used values. A set ref — even a stale one (deleted provider, vanished
-  model) — is never rewritten: the server rejects the next send on it
-  (`404`) until the user re-picks.
-- **Providers modal** (`Providers.tsx`) — the management surface for the
-  `providers` table (SPEC §5.2): a card per provider (`id` — which *is* the
-  name, and immutable — `base_url`, key status) with **test** (fetches the
-  endpoint's model list), **edit** (inline form; the key field is sent only
-  when a new key is typed), and **delete** (a `confirm()` counting the
-  sessions whose ref names the provider), plus an add-provider form. Every
-  mutation refetches. API keys are write-only — `has_key` only.
+- **Model & provider picker** (`ModelSelect.tsx`) — a select-styled button
+  opening a **two-pane** modal. Left: **providers** as compact rows (key-
+  status dot, model count once fetched; clicking browses its models; a `⋮`
+  menu refreshes / edits / deletes — delete confirms inline, counting the
+  sessions whose ref names the provider — no `confirm()` dialogs;
+  `+ add provider` pinned at the bottom). Right: a **model filter** and the
+  browsed provider's model list (radio rows; an eye badge marks models that
+  accept image input — from `architecture.input_modalities` when the provider
+  exposes it, else assumed capable), plus a 4-way **reasoning-effort** toggle
+  (`low`/`medium`/`high`/`xhigh`) pinned at the bottom. The add/edit-provider
+  form takes over the right pane (the name *is* the immutable id; the key
+  field is sent only when a new key is typed); saving a new provider selects
+  it and lands on its model list. Each pane scrolls on its own. Pure client
+  state: the picked `<provider>:<model>` ref + effort ride in the body of
+  every send and pre-fill from the open session's last-used values. A set
+  ref — even a stale one (deleted provider, vanished model) — is never
+  rewritten: the server rejects the next send on it (`404`) until the user
+  re-picks. API keys are write-only — `has_key` only; every mutation
+  refetches.
 - **Session view** — a flat transcript (the derived system prompt is the
   first, collapsed entry). User/assistant text renders as **Markdown**;
   reasoning, system, and tool content stay plain. Assistant `tool_calls`

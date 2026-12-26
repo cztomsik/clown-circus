@@ -54,7 +54,7 @@ export const Switch = ({ on, onToggle, label = undefined }) => (
 // `material`) would otherwise become the containing block for `position:fixed`
 // and pin/clip the overlay.
 const MODAL_CARD = 'menu-card relative w-[min(380px,calc(100vw-2rem))] max-h-[min(75vh,600px)] overflow-y-auto rounded-xl border border-line shadow-2xl';
-export const Modal = ({ open, onClose, title, children }) => {
+export const Modal = ({ open, onClose, title = null, children, cls = MODAL_CARD }) => {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -65,7 +65,7 @@ export const Modal = ({ open, onClose, title, children }) => {
   return createPortal(
     <div class="fixed inset-0 z-50 grid place-items-center p-4">
       <div class="absolute inset-0 bg-black/50" onClick={onClose}></div>
-      <div class={MODAL_CARD}>
+      <div class={cls}>
         {title ? <div class="text-[.62rem] font-bold tracking-[.05em] uppercase text-text3 px-4 pt-3.5 pb-2">{title}</div> : null}
         {children}
       </div>

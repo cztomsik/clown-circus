@@ -62,11 +62,11 @@ Flat: one file per concern, no per-feature subdirectories.
 | `server/util.ts` | `log`/`logWarn`/`logErr` — the only console access in the server |
 | `webui/index.html` | Thin shell served at `/`: one `<link>` (tailwind.css), `#root`, one `<script>` (bundle.js) — no static UI markup |
 | `webui/styles.css` | All UI styles: Tailwind v4 `@theme` tokens (dark + light) + the plain CSS utilities don't cover; compiled to `webui/vendor/tailwind.css` |
-| `webui/app.tsx` | Root component (bundle entry): model-ref + providers-modal state, per-session composer drafts, and the cross-cutting orchestration (select/send/actions) |
+| `webui/app.tsx` | Root component (bundle entry): model-ref state, per-session composer drafts, and the cross-cutting orchestration (select/send/actions) |
 | `webui/hooks.ts` | Composable hooks: config/providers fetch, per-provider model list, 10 s poll, SSE, `useLocalStorage`, `#/session/<id>` hash routing |
 | `webui/primitives.tsx` | Mini UI kit: `IconBtn`, `PrimaryBtn`, `StatusDot`, `Spinner`, `Switch`, `Modal`, `Menu` |
 | `webui/icons.tsx` | Every SVG icon, one named component each (stroke-based, inherit `currentColor`) |
-| `webui/Header.tsx` | Unified top bar: sidebar toggle, status + token readout, providers button, model picker, theme toggle, `×` close, `⋮` actions menu |
+| `webui/Header.tsx` | Unified top bar: sidebar toggle, status + token readout, model picker (incl. provider management), theme toggle, `×` close, `⋮` actions menu |
 | `webui/Sidebar.tsx` | Project-grouped session list + Sessions/Projects header with the `+` that opens the new-session modal + "show archived" toggle |
 | `webui/NewSession.tsx` | New-session modal: cwd input + Create (the create flow itself lives in `app.tsx`'s `onNew`) |
 | `webui/Main.tsx` | Right-hand pane: error banner, transcript, composer |
@@ -74,8 +74,7 @@ Flat: one file per concern, no per-feature subdirectories.
 | `webui/StatusStrip.tsx` | Joined status strip (last item of the transcript, scrolls with content): working spinner + elapsed clock while running, collapsible todo panel |
 | `webui/ToolCall.tsx` | Per-tool argument views (collapsible tool-call bodies) + the collapsed-summary title |
 | `webui/InputBar.tsx` | Composer: send/stop, slash-command palette, image attachments (paste + drag) |
-| `webui/ModelSelect.tsx` | Model picker modal: provider tabs, model filter, model list, reasoning-effort toggle |
-| `webui/Providers.tsx` | Providers modal: provider cards (test/edit/delete) + add-provider form |
+| `webui/ModelSelect.tsx` | Two-pane model + provider picker modal: provider rows (⋮ menu, inline delete confirm), add/edit-provider form, model list, reasoning-effort toggle |
 | `webui/api.ts` | REST + SSE client helpers (no Preact/DOM) |
 | `webui/util.ts` | Pure helpers (no DOM/Preact): titles, tokens, model refs, slash commands, todos parsing, … |
 | `webui/image.ts` | Client-side image helpers (FileReader read, canvas downscale) |

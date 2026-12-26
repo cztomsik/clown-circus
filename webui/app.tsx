@@ -9,7 +9,6 @@ import {
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { Main } from './Main';
-import { Providers } from './Providers';
 
 // md breakpoint: >= it the sidebar is in-flow; below it, an overlay drawer (auto-collapsed by default).
 const isWide = () => window.matchMedia('(min-width: 768px)').matches;
@@ -89,8 +88,6 @@ const App = () => {
 
   const { view, patch } = useSessionView(current, { refresh, onFlash: flashMsg, onLoaded, onDeselect: closeSession });
   const { attachments, set: setAttachments, addFiles, removeAttachment } = useAttachments(flashMsg);
-  // The providers management modal (header plug button).
-  const [showProviders, setShowProviders] = useState(false);
   const [sideOpen, setSideOpen] = useState(isWide);
   // Archived sessions are fetched (useSessions) but hidden by default; the sidebar toggle flips this. Not persisted.
   const [showArchived, setShowArchived] = useState(false);
@@ -292,7 +289,7 @@ const App = () => {
               modelRef={modelRef} providers={providers}
               onPick={setModelRef}
               effort={effort} onEffortChange={setEffort}
-              onOpenProviders={() => setShowProviders(true)} />
+              sessions={sessions} onProvidersChanged={refreshProviders} />
       <div class="flex-1 flex min-h-0">
         {sideOpen ? (
           // mobile (<md): fixed overlay drawer + backdrop; desktop (>=md):
@@ -313,9 +310,6 @@ const App = () => {
               visionCapable={isVisionCapable(view?.model ?? '')}
               onSend={send} onStop={stop} onKey={onKey} />
       </div>
-
-      <Providers open={showProviders} onClose={() => setShowProviders(false)}
-                 providers={providers} sessions={sessions} onChanged={refreshProviders} />
     </div>
   );
 };

@@ -85,6 +85,13 @@ export const useProviders = () => {
   return { providers, refresh };
 };
 
+// Last successful model list per provider — the picker's provider rows read
+// counts from it without fetching the providers they aren't browsing.
+const modelCache = new Map();
+export const cachedModels = (id) => modelCache.get(id) ?? null;
+// A base_url edit invalidates the list — drop it so rows don't show stale counts.
+export const clearModels = (id) => modelCache.delete(id);
+
 export const useModelsFor = (providerId) => {
   const [bump, setBump] = useState(0);
   const [state, setState] = useState({ forProvider: null, ids: [], vision: new Set(), loading: false, error: null });
@@ -104,6 +111,7 @@ export const useModelsFor = (providerId) => {
           ids.push(id);
           if (isVisionModel(m)) vision.add(id);
         }
+        modelCache.set(providerId, { ids, vision });
         setState({ forProvider: providerId, ids, vision, loading: false, error: null });
       } catch (err) {
         if (live) setState({ forProvider: providerId, ids: [], vision: new Set(), loading: false, error: err.message });
