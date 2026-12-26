@@ -44,8 +44,9 @@ const SessionList = ({ sessions, current, onSelect, showArchived, grouped, expan
           return (
             <Fragment key={cwd}>
               {/* collapsible group header; folded groups show the count. The active
-                  project can't be folded — clicking its header is a no-op. */}
-              <button class="w-full flex items-center gap-1.5 px-2.5 pt-3 pb-1 text-[.66rem] font-bold tracking-[.06em] uppercase text-text3 hover:text-dim transition-colors"
+                  project can't be folded — clicking its header is a no-op — and its
+                  name uses --color-ink so "where we are" reads in either theme. */}
+              <button class={`w-full flex items-center gap-1.5 px-2.5 pt-3 pb-1 text-[.66rem] font-bold tracking-[.06em] uppercase transition-colors ${cwd === activeCwd ? 'text-ink' : 'text-text3 hover:text-dim'}`}
                       onClick={() => { if (cwd !== activeCwd) onToggleGroup(cwd); }}>
                 <span class={`transition-transform duration-150 ${isOpen ? '' : '-rotate-90'}`}><IcChevronDown /></span>
                 <span class="truncate">{baseName(cwd)}</span>
