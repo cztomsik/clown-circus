@@ -93,12 +93,17 @@ const App = () => {
   const [showArchived, setShowArchived] = useState(false);
   // Group the sidebar by project (cwd); persisted (see useLocalStorage).
   const [grouped, setGrouped] = useLocalStorage('clown-circus-grouped', true);
-  // The one user-expanded project group — an accordion: opening one folds the
-  // previous (so a single cwd suffices, not a set). Transient, never persisted.
-  // The open session's project is expanded on top of this by derivation (see
-  // Sidebar), which is why folding the active group is a no-op there.
-  const [expandedCwd, setExpandedCwd] = useState<string | null>(null);
-  const toggleGroup = (cwd: string) => setExpandedCwd((x) => (x === cwd ? null : cwd));
+  // The user-expanded project folders (a set — any number may stay open). The
+  // open session's folder is expanded on top of this by derivation (see
+  // Sidebar), which is why folding it is a no-op there. Transient, never
+  // persisted.
+  const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => new Set());
+  const toggleFolder = (cwd: string) => setExpandedPaths((prev) => {
+    const next = new Set(prev);
+    if (next.has(cwd)) next.delete(cwd); else next.add(cwd);
+    return next;
+  });
+  const collapseAll = () => setExpandedPaths(new Set());
 
   // Pre-fill an *empty* ref with the first model (a set ref — even a stale one
   // — is the truth and is never rewritten). Gated on `forProvider`: while a
@@ -300,7 +305,7 @@ const App = () => {
                      onNew={onNew} onSelect={select} newCwd={newCwd} setNewCwd={setNewCwd}
                      showArchived={showArchived} onToggleArchived={() => setShowArchived((v) => !v)}
                      grouped={grouped} onToggleGrouped={() => setGrouped((v) => !v)}
-                     expanded={expandedCwd} onToggleGroup={toggleGroup} />
+                     expandedPaths={expandedPaths} onToggleFolder={toggleFolder} onCollapseAll={collapseAll} />
             <div class="flex-1 bg-black/50 md:hidden" onClick={() => setSideOpen(false)}></div>
           </div>
         ) : null}

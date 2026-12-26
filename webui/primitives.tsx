@@ -42,10 +42,7 @@ export const Kbd = ({ children }) => (
   <kbd class="text-[11px] leading-none px-1 py-[1px] rounded border border-line bg-line/40 text-dim">{children}</kbd>
 );
 
-// iOS-style on/off switch (the .sw CSS in styles.css).
-export const Switch = ({ on, onToggle, label = undefined }) => (
-  <button type="button" title={label} class={`sw ${on ? 'on' : ''}`} aria-pressed={on} onClick={onToggle}></button>
-);
+
 
 // ── modal ──────────────────────────────────────────────────────────────
 // Centered card over a dimmed backdrop (the model picker). Controlled — the
