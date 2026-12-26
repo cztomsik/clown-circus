@@ -1,5 +1,12 @@
 // All client → server traffic (REST + SSE), apart from the Preact components:
 // no DOM, no Preact; the only place that knows the REST shape.
+import type { WireEvent } from '../server/hub.ts';
+
+// SSE handlers keyed by event name, payloads taken from the server's
+// WireEvent union (type-only import — erased at bundle time).
+export type SseHandlers = {
+  [E in WireEvent as E['event']]?: (data: Extract<WireEvent, { event: E['event'] }>['data']) => void;
+};
 
 // JSON REST transport: throws Error(message) on non-2xx (message from the
 // server's { error: { message } }; the error's `code` is attached too).
@@ -56,9 +63,10 @@ export const api = {
     // callback with the JSON-parsed `data`. No auto-reconnect — a dropped
     // stream or a 410 gap fires `onError` and the caller takes a new snapshot;
     // returns close().
-    events: (id: string, since: number, handlers: Record<string, (data: any) => void>, onError: () => void) => {
+    events: (id: string, since: number, handlers: SseHandlers, onError: () => void) => {
       const es = new EventSource(`/sessions/${id}/events?since=${since}`);
       for (const [name, fn] of Object.entries(handlers)) {
+        if (!fn) continue;
         es.addEventListener(name, (e) => {
           const me = e as MessageEvent;
           if (me.data) fn(JSON.parse(me.data));
