@@ -18,7 +18,7 @@ const vscodeLink = (cwd, p) => {
   return vscodeUri(abs);
 };
 
-const Path = ({ cwd, p, cls }) => {
+const Path = ({ cwd, p, class: cls }) => {
   const href = vscodeLink(cwd, p);
   return href
     ? <a class={cls} href={href} title="open in VS Code">{p}</a>
@@ -27,7 +27,7 @@ const Path = ({ cwd, p, cls }) => {
 
 const ReadFile = ({ a, cwd }) => (
   <div class={HEAD}>
-    <span class="text-dim">read </span><Path cwd={cwd} p={a.path} cls={`text-ink ${LINK}`} />
+    <span class="text-dim">read </span><Path cwd={cwd} p={a.path} class={`text-ink ${LINK}`} />
     {a.raw ? <span class="text-dim/70"> · raw</span> : null}
   </div>
 );
@@ -38,7 +38,7 @@ const WriteFile = ({ a, cwd }) => {
   return (
     <div class="space-y-1">
       <div class={HEAD}>
-        <span class="text-dim">write </span><Path cwd={cwd} p={a.path} cls={`text-ink ${LINK}`} />
+        <span class="text-dim">write </span><Path cwd={cwd} p={a.path} class={`text-ink ${LINK}`} />
         {lines ? <span class="text-dim/70"> · {lines} line{lines === 1 ? '' : 's'}</span> : null}
       </div>
       {c ? <pre class={`${PRE} ${SCROLL}`}>{c}</pre> : null}
@@ -55,7 +55,7 @@ const EditFile = ({ a, cwd }) => {
   return (
     <div class="space-y-1">
       <div class={HEAD}>
-        <span class="text-dim">edit </span><Path cwd={cwd} p={a.path} cls={`text-ink ${LINK}`} />
+        <span class="text-dim">edit </span><Path cwd={cwd} p={a.path} class={`text-ink ${LINK}`} />
         {a.replace_all ? <span class="text-dim/70"> · all</span> : null}
       </div>
       <div class={`${diff} border-err bg-err/10`}><span class="text-err">− </span>{old}</div>
@@ -67,7 +67,7 @@ const EditFile = ({ a, cwd }) => {
 const RunCommand = ({ a, cwd }) => (
   <div class="space-y-1">
     <pre class={PRE}><span class="text-accent">$ </span><span class="text-ink">{a.command ?? ''}</span></pre>
-    {a.cwd ? <div class="px-2 text-xs font-mono break-all"><span class="text-dim/70">cwd </span><Path cwd={cwd} p={a.cwd} cls={`text-dim ${LINK}`} /></div> : null}
+    {a.cwd ? <div class="px-2 text-xs font-mono break-all"><span class="text-dim/70">cwd </span><Path cwd={cwd} p={a.cwd} class={`text-dim ${LINK}`} /></div> : null}
   </div>
 );
 

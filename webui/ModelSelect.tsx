@@ -86,7 +86,7 @@ const ProviderForm = ({ p, onSave, onCancel }) => {
         {err ? <div class="text-[.72rem] text-err">{err}</div> : null}
         <div class="flex gap-1.5 pt-1">
           <button type="submit" disabled={busy || !nameOk || !baseUrl} class={`${BTN} grad-accent text-white border-transparent disabled:opacity-50`}>
-            {busy ? <span class="inline-flex"><Spinner cls="w-3 h-3" /></span> : p ? 'Save' : 'Add provider'}
+            {busy ? <span class="inline-flex"><Spinner class="w-3 h-3" /></span> : p ? 'Save' : 'Add provider'}
           </button>
           <button type="button" onClick={onCancel} class={`${BTN} text-dim border-line hover:text-ink`}>Cancel</button>
         </div>
@@ -176,7 +176,7 @@ const ModelSelect = ({ providers, modelRef, effort, onPick, onPickEffort, sessio
         <span class="text-text3 flex-none"><IcChevron /></span>
       </button>
       <Modal open={open} onClose={closeModal}
-             cls="menu-card relative flex w-[min(720px,calc(100vw-2rem))] h-[min(540px,calc(100vh-4rem))] rounded-xl border border-line shadow-2xl overflow-hidden">
+             class="menu-card relative flex w-[min(720px,calc(100vw-2rem))] h-[min(540px,calc(100vh-4rem))] rounded-xl border border-line shadow-2xl overflow-hidden">
         {/* Left pane: provider rows. Selecting browses its models; the ⋮ menu
             acts on it; delete confirms inline (no confirm() dialogs). */}
         <div class="w-[200px] sm:w-[228px] flex-none flex flex-col border-r border-hairline min-h-0">
@@ -195,7 +195,7 @@ const ModelSelect = ({ providers, modelRef, effort, onPick, onPickEffort, sessio
                       ? <span class="ml-auto pl-2 text-[.66rem] text-text3 flex-none">{cachedModels(p.id).ids.length}</span>
                       : null}
                   </button>
-                  <IconBtn cls="w-[26px] h-[26px] mr-1" title="provider actions"
+                  <IconBtn class="w-[26px] h-[26px] mr-1" title="provider actions"
                            onClick={(e: any) => setMenu(menu?.id === p.id ? null : { id: p.id, el: e.currentTarget })}>
                     <IcDots />
                   </IconBtn>

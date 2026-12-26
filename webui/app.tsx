@@ -295,7 +295,7 @@ const App = () => {
           // mobile (<md): fixed overlay drawer + backdrop; desktop (>=md):
           // display:contents wrapper, so the <aside> joins the flex row in-flow.
           <div class="fixed inset-0 z-40 flex md:contents">
-            <Sidebar cls="w-[280px] max-w-[85vw] md:max-w-none min-w-[220px] border-r border-hairline flex flex-col material shadow-xl md:shadow-none"
+            <Sidebar class="w-[280px] max-w-[85vw] md:max-w-none min-w-[220px] border-r border-hairline flex flex-col material shadow-xl md:shadow-none"
                      sessions={sessions} current={current}
                      onNew={onNew} onSelect={select} newCwd={newCwd} setNewCwd={setNewCwd}
                      showArchived={showArchived} onToggleArchived={() => setShowArchived((v) => !v)}

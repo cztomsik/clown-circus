@@ -75,5 +75,5 @@ const render = (text: string) =>
     (t) => `<div class="table-wrap">${t}</div>`,
   );
 
-export const Markdown = ({ text, cls = null }: { text: string; cls?: string | null }) =>
+export const Markdown = ({ text, class: cls = null }: { text: string; class?: string | null }) =>
   <div class={cls ? `md ${cls}` : 'md'} dangerouslySetInnerHTML={{ __html: render(text) }} />;

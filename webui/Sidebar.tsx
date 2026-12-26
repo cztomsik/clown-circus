@@ -97,7 +97,7 @@ const SwitchRow = ({ label, on, onToggle }) => (
 );
 
 // ── sidebar ───────────────────────────────────────────────────────────
-export const Sidebar = ({ cls, sessions, current, onNew, onSelect, newCwd, setNewCwd,
+export const Sidebar = ({ class: cls, sessions, current, onNew, onSelect, newCwd, setNewCwd,
                           showArchived, onToggleArchived, grouped, onToggleGrouped,
                           expanded, onToggleGroup }) => {
   // The new-session modal (header `+`); the cwd input inside it binds to the
@@ -112,7 +112,7 @@ export const Sidebar = ({ cls, sessions, current, onNew, onSelect, newCwd, setNe
         <span class="text-[.66rem] font-bold tracking-[.06em] uppercase text-text3">
           {grouped ? 'Projects' : 'Sessions'}
         </span>
-        <IconBtn cls="ml-auto w-[26px] h-[26px]" title="New session" onClick={() => setShowNew(true)}>
+        <IconBtn class="ml-auto w-[26px] h-[26px]" title="New session" onClick={() => setShowNew(true)}>
           <IcPlus />
         </IconBtn>
       </div>

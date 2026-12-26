@@ -6,7 +6,7 @@ import { Markdown } from './Markdown';
 import { StatusStrip } from './StatusStrip';
 
 const PRE = 'm-0 py-2 px-2.5 whitespace-pre-wrap break-words';
-const Pre = ({ text, cls = PRE }) => <pre class={cls}>{text ?? ''}</pre>;
+const Pre = ({ text, class: cls = PRE }) => <pre class={cls}>{text ?? ''}</pre>;
 // The dim transcript pre (tool results).
 const DIM_PRE = 'm-0 text-dim text-xs font-mono whitespace-pre-wrap break-words';
 
@@ -24,7 +24,7 @@ const ToolResult = ({ content }) => {
     const text = contentText(content);
     return (
       <div class="space-y-1">
-        {text ? <Pre text={text} cls={DIM_PRE} /> : null}
+        {text ? <Pre text={text} class={DIM_PRE} /> : null}
         {images.map((p, i) => (
           <img key={i} src={p.image_url?.url} alt="tool result image" class="max-h-64 max-w-full rounded border border-line" />
         ))}
@@ -32,7 +32,7 @@ const ToolResult = ({ content }) => {
     );
   }
   const text = String(content);
-  if (!isToolError(text)) return <Pre text={text} cls={DIM_PRE} />;
+  if (!isToolError(text)) return <Pre text={text} class={DIM_PRE} />;
   const nl = text.indexOf('\n');
   return (
     <pre class="m-0 text-xs font-mono whitespace-pre-wrap break-words">
@@ -102,7 +102,7 @@ const ToolPair = ({ tc, result, cwd }) => {
         {arg ? <span class="text-text3 whitespace-nowrap overflow-hidden text-ellipsis font-mono">{arg}</span> : null}
         {result ? <span class={`${failed ? 'text-err' : 'text-text3'} text-[.72rem] justify-self-end whitespace-nowrap opacity-90 font-mono`}>{firstLine(contentText(result.content), 40)}</span> : null}
       </summary>
-      <Guide cls="space-y-1.5">
+      <Guide class="space-y-1.5">
         <ToolCall name={name} args={args} raw={raw} cwd={cwd} />
         {result ? <ToolResult content={result.content} /> : null}
       </Guide>
@@ -120,7 +120,7 @@ const Reasoning = ({ text }) => (
       <span class="text-text3 whitespace-nowrap overflow-hidden text-ellipsis">{firstLine(text, 60)}</span>
     </summary>
     <Guide>
-      <Pre text={text} cls="m-0 text-dim text-xs whitespace-pre-wrap break-words" />
+      <Pre text={text} class="m-0 text-dim text-xs whitespace-pre-wrap break-words" />
     </Guide>
   </details>
 );
