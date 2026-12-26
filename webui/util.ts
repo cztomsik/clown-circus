@@ -76,6 +76,15 @@ export const timeAgo = (iso: string) => {
   return `${Math.floor(s / 86400)}d ago`;
 };
 
+// Compact "time ago" for the sidebar rows: now / 42m / 5h / 3d.
+export const timeAgoShort = (iso: string) => {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+};
+
 // The vscode://file/ URI that opens an absolute path in VS Code (encodeURI keeps the slashes); null for ''.
 export const vscodeUri = (abs: string) => (abs ? `vscode://file/${encodeURI(abs)}` : null);
 

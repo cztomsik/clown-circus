@@ -1,19 +1,23 @@
 import { Fragment } from 'preact';
-import { baseName, sessionTitle, timeAgo } from './util';
+import { baseName, sessionTitle, timeAgo, timeAgoShort } from './util';
 import { PrimaryBtn, StatusDot, Switch } from './primitives';
 import { IcChevronDown, IcPlus } from './icons';
 
 // ── session list item ─────────────────────────────────────────────────
-const SessionItem = ({ s, active, onSelect }) => (
-  <div class={`${active ? 'bg-sel' : 'hover:bg-material2'} mx-0.5 my-px px-2.5 py-2 rounded-lg cursor-pointer flex items-center gap-2.5 transition-colors`}
+// One-line row: title (truncated) + optional project column (flat list) +
+// right slot — the accent pulse while a run is in flight, else a compact ago.
+// The full detail (cwd, status, …) lives in the hover tooltip.
+const SessionItem = ({ s, active, onSelect, showProject }) => (
+  <div class={`mx-1 my-px px-2.5 py-[7px] rounded-lg cursor-pointer flex items-center gap-2 transition-colors ${active ? 'bg-sel' : 'hover:bg-material2'} ${s.archived ? 'opacity-50' : ''}`}
+       title={`${sessionTitle(s)}\n${s.cwd} · ${s.status} · ${timeAgo(s.last_activity)} · ${s.message_count} msgs`}
        onClick={() => onSelect(s.id)}>
-    <StatusDot status={s.status} />
-    <div class="min-w-0 flex-1">
-      <div class={`text-[.84rem] truncate ${active ? 'font-semibold text-ink' : 'text-ink'} ${s.archived ? 'opacity-50' : ''}`}>
-        {sessionTitle(s)}
-      </div>
-      <div class="text-[.7rem] text-text3 truncate" title={s.cwd}>{baseName(s.cwd)} · {s.status} · {timeAgo(s.last_activity)} · {s.message_count} msgs</div>
-    </div>
+    <span class={`min-w-0 truncate text-[.82rem] text-ink ${active ? 'font-semibold' : ''}`}>{sessionTitle(s)}</span>
+    {showProject ? <span class="flex-none max-w-[40%] truncate text-[.7rem] text-text3">{baseName(s.cwd)}</span> : null}
+    <span class="ml-auto pl-2 flex-none flex items-center">
+      {s.status === 'running'
+        ? <StatusDot status="running" size="w-[7px] h-[7px]" title="running" />
+        : <span class="text-[.7rem] text-text3">{timeAgoShort(s.last_activity)}</span>}
+    </span>
   </div>
 );
 
@@ -26,7 +30,8 @@ const SessionList = ({ sessions, current, onSelect, showArchived, grouped, colla
     if (!groups.has(s.cwd)) groups.set(s.cwd, []);
     groups.get(s.cwd).push(s);
   }
-  const items = (ss) => ss.map((s) => <SessionItem key={s.id} s={s} active={s.id === current} onSelect={onSelect} />);
+  // sessions arrive newest-activity-first, so groups + rows keep that order
+  const items = (ss) => ss.map((s) => <SessionItem key={s.id} s={s} active={s.id === current} onSelect={onSelect} showProject={!grouped} />);
   return (
     <div class="flex-1 overflow-y-auto px-2 py-1.5">
       {grouped
@@ -34,12 +39,12 @@ const SessionList = ({ sessions, current, onSelect, showArchived, grouped, colla
           const isCollapsed = collapsed.includes(cwd);
           return (
             <Fragment key={cwd}>
-              {/* collapsible group header: click to fold/unfold */}
-              <button class="w-full flex items-center gap-1.5 px-3 pt-3 pb-1 text-[.66rem] font-bold tracking-[.04em] uppercase text-text3 hover:text-dim transition-colors"
+              {/* collapsible group header: click to fold/unfold; folded groups show the count */}
+              <button class="w-full flex items-center gap-1.5 px-2.5 pt-3 pb-1 text-[.66rem] font-bold tracking-[.06em] uppercase text-text3 hover:text-dim transition-colors"
                       onClick={() => onToggleGroup(cwd)}>
                 <span class={`transition-transform duration-150 ${isCollapsed ? '-rotate-90' : ''}`}><IcChevronDown /></span>
-                {baseName(cwd)}
-                {isCollapsed ? <span class="opacity-60">({ss.length})</span> : null}
+                <span class="truncate">{baseName(cwd)}</span>
+                {isCollapsed ? <span class="ml-auto opacity-70">{ss.length}</span> : null}
               </button>
               {isCollapsed ? null : items(ss)}
             </Fragment>
@@ -48,8 +53,8 @@ const SessionList = ({ sessions, current, onSelect, showArchived, grouped, colla
         : items(visible)}
       {archived.length ? (
         <Fragment key="archived">
-          <div class="px-3 pt-3 pb-1 text-[.66rem] font-bold tracking-[.04em] uppercase text-text3">archived</div>
-          {archived.map((s) => <SessionItem key={s.id} s={s} active={s.id === current} onSelect={onSelect} />)}
+          <div class="px-2.5 pt-3 pb-1 text-[.66rem] font-bold tracking-[.06em] uppercase text-text3">archived</div>
+          {archived.map((s) => <SessionItem key={s.id} s={s} active={s.id === current} onSelect={onSelect} showProject={!grouped} />)}
         </Fragment>
       ) : null}
     </div>
