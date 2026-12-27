@@ -60,9 +60,10 @@ const FolderItem = ({ name, cwd, open, pinned, status, count, onToggle }) => (
 
 // ── session list ─────────────────────────────────────────────────────────
 // Grouped: one-level grouping — each cwd is its own group
-// (baseName header), newest-activity first, no path nesting. A group is open
-// when the user expanded it, or when it holds the open session, so the active
-// group can never be folded away. Flat: one list, project column on.
+// (baseName header), groups alphabetical by name, no path nesting. A group is
+// open when the user expanded it, or when it holds the open session, so the
+// active group can never be folded away. Flat: one list, project column on.
+// Sessions keep the server's order (creation order) — rows never jump on activity.
 const SessionList = ({ sessions, current, onSelect, showArchived, grouped, expandedPaths, onToggleFolder }) => {
   const visible = sessions.filter((s) => !s.archived);
   const archived = showArchived ? sessions.filter((s) => s.archived) : [];
@@ -72,11 +73,13 @@ const SessionList = ({ sessions, current, onSelect, showArchived, grouped, expan
     if (!groups.has(s.cwd)) groups.set(s.cwd, []);
     groups.get(s.cwd).push(s);
   }
+  // Alphabetical by project name; cwd breaks ties (two cwds can share a base name).
+  const ordered = [...groups].sort(([a], [b]) => baseName(a).localeCompare(baseName(b)) || (a < b ? -1 : 1));
 
   return (
     <div class="flex-1 overflow-y-auto py-1.5">
       {grouped
-        ? [...groups].map(([cwd, ss]) => {
+        ? ordered.map(([cwd, ss]) => {
           const open = cwd === activeCwd || expandedPaths.has(cwd);
           return (
             <Fragment key={cwd}>

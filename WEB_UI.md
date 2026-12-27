@@ -14,7 +14,9 @@ and the constraints it must keep satisfying. Per-file source map:
 
 - **Sidebar** — sessions **grouped by project** (cwd); each group is
   collapsible (fold state per project, persisted in `localStorage`;
-  selecting a session auto-unfolds its group). Items show a status dot
+  selecting a session auto-unfolds its group). Order is stable: groups
+  alphabetical by project name (cwd breaks ties), sessions in the server's
+  creation order — rows never jump on activity. Items show a status dot
   (pulsing while running), the session's **auto-title** (server-set from the
   first user-sent message; cwd basename fallback), and a meta line (cwd,
   status, last activity, message count). A header row — labeled

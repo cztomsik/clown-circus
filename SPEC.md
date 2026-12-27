@@ -190,7 +190,7 @@ Base path `/`. All bodies/responses JSON except the SSE endpoint. Errors:
 | `PUT` | `/providers/:id` | Partial update (`base_url` and/or `api_key` — a string sets, `null`/`""` clears); `id` immutable |
 | `DELETE` | `/providers/:id` | Plain delete → `204`. Sessions' refs naming it stop resolving (`404` until re-picked) |
 | `GET` | `/config` | Read-only effective config (home, timeout_ms, host, port) |
-| `GET` | `/sessions` | List `SessionMeta[]`; `?archived` includes archived |
+| `GET` | `/sessions` | List `SessionMeta[]` in `created_at` order (oldest first — stable; rows never jump on activity); `?archived` includes archived |
 | `POST` | `/sessions` | Create: `cwd` (absolute; optional `create: true` creates a missing dir recursively), `model` ref, `reasoning_effort` — all required → `201` |
 | `GET` | `/sessions/:id` | Full session: meta + `messages` (incl. the derived system prompt) + `event_seq` — the resume position for the live SSE stream (§5.3) |
 | `DELETE` | `/sessions/:id` | Stop + delete (memory + DB) |
