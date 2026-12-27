@@ -17,10 +17,12 @@ const groupStatus = (ss) =>
 // A group header starts its label at 24px (pl-2 + 10px chevron + 6px gap), so
 // rows nested inside one are pushed past that and marked by a guide sitting
 // exactly under the header's chevron. Grouping is only ever one level deep,
-// hence the two fixed values instead of a depth scale.
-const GUIDE_X = 13;
-const PAD = 10;
-const NESTED_PAD = 32;
+// hence the two fixed values instead of a depth scale. Strings, not numbers:
+// Preact 11 dropped the automatic px suffixing (compat-only), so a unitless
+// value would be ignored by the browser.
+const GUIDE_X = '13px';
+const PAD = '10px';
+const NESTED_PAD = '32px';
 
 // ── session row ──────────────────────────────────────────────────────────
 // One-line row: title (truncated) + right slot — the accent pulse while a run
