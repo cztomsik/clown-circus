@@ -26,7 +26,10 @@
   --color-text3: #6e6e73;
   --color-accent: #0a84ff;
   --color-card: rgba(40,40,42,.92);
-  --color-material2: rgba(44,44,46,.45);
+  /* Hover overlay tint (not a gray fill): stays visible on both opaque
+     surfaces and translucent .material ones — a same-RGB fill collapses
+     into the material background. */
+  --color-material2: rgba(255,255,255,.07);
   --color-sel: rgba(10,132,255,.28);
   --color-err: #ff453a;
   --color-ok: #30d158;
@@ -48,7 +51,7 @@
   --color-text3: #a1a1a6;
   --color-accent: #0066d6;
   --color-card: rgba(255,255,255,.9);
-  --color-material2: rgba(255,255,255,.4);
+  --color-material2: rgba(0,0,0,.05);
   --color-code: #33667f;
   --color-material: rgba(255,255,255,.6);
   --color-sel: rgba(10,132,255,.15);

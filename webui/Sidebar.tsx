@@ -28,7 +28,7 @@ const SessionItem = ({ s, depth, active, onSelect, showProject = false }) => (
       <span class="absolute top-0 bottom-0 w-px bg-hairline" style={{ left: 11 + i * 14 }}></span>
     ))}
     {active ? <span class="absolute left-0 top-0 bottom-0 w-[2px] bg-accent"></span> : null}
-    <span class={`min-w-0 truncate text-[.8rem] text-ink ${active ? 'font-semibold' : ''}`}>{sessionTitle(s)}</span>
+    <span class={`min-w-0 truncate text-[.8rem] ${active ? 'text-ink font-semibold' : 'text-dim'}`}>{sessionTitle(s)}</span>
     {showProject ? <span class="flex-none max-w-[40%] truncate text-[.7rem] text-text3">{baseName(s.cwd)}</span> : null}
     <span class="ml-auto pl-2 flex-none flex items-center">
       {s.status === 'running'
