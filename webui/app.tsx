@@ -101,17 +101,31 @@ const App = () => {
   const [showArchived, setShowArchived] = useState(false);
   // Group the sidebar by project (cwd); persisted (see useLocalStorage).
   const [grouped, setGrouped] = useLocalStorage('clown-circus-grouped', true);
-  // The user-expanded project folders (a set — any number may stay open). The
-  // open session's folder is expanded on top of this by derivation (see
-  // Sidebar), which is why folding it is a no-op there. Transient, never
-  // persisted.
-  const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => new Set());
-  const toggleFolder = (cwd: string) => setExpandedPaths((prev) => {
+  // Open project groups — the single source of truth for sidebar openness.
+  // Seeded by the selection (below) and otherwise pure user intent: the set
+  // always reproduces what's on screen. Transient, never persisted.
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
+  const toggleGroup = (cwd: string) => setOpenGroups((prev) => {
     const next = new Set(prev);
     if (next.has(cwd)) next.delete(cwd); else next.add(cwd);
     return next;
   });
-  const collapseAll = () => setExpandedPaths(new Set());
+  const collapseAll = () => setOpenGroups(new Set());
+
+  // Selecting a session opens its group — once per selection (the ref
+  // remembers the last seeded id), so folding the group afterwards is user
+  // intent that survives the 10 s list poll. The cwd comes from the session
+  // list, so this fires when the list lands rather than on selection:
+  // create/fork select before the refreshed list is in.
+  const seededRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!current) { seededRef.current = null; return; }
+    if (seededRef.current === current) return;
+    const cwd = sessions.find((s) => s.id === current)?.cwd;
+    if (!cwd) return;
+    seededRef.current = current;
+    setOpenGroups((prev) => prev.has(cwd) ? prev : new Set(prev).add(cwd));
+  }, [current, sessions]);
 
   // Pre-fill an *empty* ref with the first model (a set ref — even a stale one
   // — is the truth and is never rewritten). Gated on `forProvider`: while a
@@ -320,7 +334,7 @@ const App = () => {
                      onNew={onNew} onSelect={select} newCwd={newCwd} setNewCwd={setNewCwd}
                      showArchived={showArchived} onToggleArchived={() => setShowArchived((v) => !v)}
                      grouped={grouped} onToggleGrouped={() => setGrouped((v) => !v)}
-                     expandedPaths={expandedPaths} onToggleFolder={toggleFolder} onCollapseAll={collapseAll} />
+                     openGroups={openGroups} onToggleGroup={toggleGroup} onCollapseAll={collapseAll} />
             <div class="flex-1 bg-black/50 md:hidden" onClick={() => setSideOpen(false)}></div>
           </div>
         ) : null}

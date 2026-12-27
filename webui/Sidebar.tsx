@@ -13,20 +13,27 @@ const groupStatus = (ss) =>
   : ss.some((s) => s.status === 'running') ? 'running'
   : null;
 
+// ── row geometry ─────────────────────────────────────────────────────────
+// A group header starts its label at 24px (pl-2 + 10px chevron + 6px gap), so
+// rows nested inside one are pushed past that and marked by a guide sitting
+// exactly under the header's chevron. Grouping is only ever one level deep,
+// hence the two fixed values instead of a depth scale.
+const GUIDE_X = 13;
+const PAD = 10;
+const NESTED_PAD = 32;
+
 // ── session row ──────────────────────────────────────────────────────────
 // One-line row: title (truncated) + right slot — the accent pulse while a run
 // is in flight, else a compact ago (red when the session errored, so a failed
-// run reads without opening it). Indent guides mark the group depth; the
+// run reads without opening it). Nested rows get the indent guide; the
 // selected row gets the IDE-style accent bar. The full detail (cwd, status,
 // …) lives in the hover tooltip.
-const SessionItem = ({ s, depth, active, onSelect, showProject = false }) => (
+const SessionItem = ({ s, nested, active, onSelect, showProject = false }) => (
   <div class={`relative h-[26px] flex items-center gap-2 pr-2.5 cursor-pointer transition-colors ${active ? 'bg-accent/15' : 'hover:bg-material2'} ${s.archived ? 'opacity-50' : ''}`}
-       style={{ paddingLeft: 10 + depth * 14 }}
+       style={{ paddingLeft: nested ? NESTED_PAD : PAD }}
        title={`${sessionTitle(s)}\n${s.cwd} · ${s.status} · ${timeAgo(s.last_activity)} · ${s.message_count} msgs`}
        onClick={() => onSelect(s.id)}>
-    {Array.from({ length: depth }, (_, i) => (
-      <span class="absolute top-0 bottom-0 w-px bg-hairline" style={{ left: 11 + i * 14 }}></span>
-    ))}
+    {nested ? <span class="absolute top-0 bottom-0 w-px bg-hairline" style={{ left: GUIDE_X }}></span> : null}
     {active ? <span class="absolute left-0 top-0 bottom-0 w-[2px] bg-accent"></span> : null}
     <span class={`min-w-0 truncate text-[.8rem] ${active ? 'text-ink font-semibold' : 'text-dim'}`}>{sessionTitle(s)}</span>
     {showProject ? <span class="flex-none max-w-[40%] truncate text-[.7rem] text-text3">{baseName(s.cwd)}</span> : null}
@@ -40,15 +47,15 @@ const SessionItem = ({ s, depth, active, onSelect, showProject = false }) => (
 
 // ── group row ────────────────────────────────────────────────────────────
 // Chevron + name + (folded only) the group's worst status and its session
-// count. The open session's group can't be folded (pinned) — clicking its row
-// is a no-op — and its name uses --color-ink so "where we are" reads in
-// either theme.
-const FolderItem = ({ name, cwd, open, pinned, status, count, onToggle }) => (
+// count. Openness is pure user intent — the app's openGroups set, the single
+// source of truth. Selecting a session seeds its group open, but any group
+// folds freely afterwards, including that one.
+const FolderItem = ({ name, cwd, open, status, count, onToggle }) => (
   <button type="button" title={cwd}
-          class={`w-full h-[26px] flex items-center gap-1.5 pr-2.5 pl-2 text-left transition-colors hover:bg-material2 ${pinned ? 'cursor-default' : 'cursor-pointer'}`}
+          class="w-full h-[26px] flex items-center gap-1.5 pr-2.5 pl-2 text-left transition-colors hover:bg-material2 cursor-pointer"
           onClick={onToggle}>
     <span class={`flex-none text-text3 transition-transform duration-150 ${open ? '' : '-rotate-90'}`}><IcChevronDown /></span>
-    <span class={`truncate text-[.76rem] font-semibold ${pinned ? 'text-ink' : 'text-dim'}`}>{name}</span>
+    <span class="truncate text-[.76rem] font-semibold text-dim">{name}</span>
     {!open ? (
       <span class="ml-auto flex items-center gap-1.5 flex-none">
         {status ? <StatusDot status={status} size="w-[6px] h-[6px]" title={status} /> : null}
@@ -61,13 +68,13 @@ const FolderItem = ({ name, cwd, open, pinned, status, count, onToggle }) => (
 // ── session list ─────────────────────────────────────────────────────────
 // Grouped: one-level grouping — each cwd is its own group
 // (baseName header), groups alphabetical by name, no path nesting. A group is
-// open when the user expanded it, or when it holds the open session, so the
-// active group can never be folded away. Flat: one list, project column on.
-// Sessions keep the server's order (creation order) — rows never jump on activity.
-const SessionList = ({ sessions, current, onSelect, showArchived, grouped, expandedPaths, onToggleFolder }) => {
+// open exactly when its cwd is in the app's openGroups set — the single
+// source of truth; nothing here derives openness from the selection. Flat:
+// one list, project column on. Sessions keep the server's order (creation
+// order) — rows never jump on activity.
+const SessionList = ({ sessions, current, onSelect, showArchived, grouped, openGroups, onToggleGroup }) => {
   const visible = sessions.filter((s) => !s.archived);
   const archived = showArchived ? sessions.filter((s) => s.archived) : [];
-  const activeCwd = sessions.find((s) => s.id === current)?.cwd ?? null;
   const groups = new Map();
   for (const s of visible) {
     if (!groups.has(s.cwd)) groups.set(s.cwd, []);
@@ -80,19 +87,19 @@ const SessionList = ({ sessions, current, onSelect, showArchived, grouped, expan
     <div class="flex-1 overflow-y-auto py-1.5">
       {grouped
         ? ordered.map(([cwd, ss]) => {
-          const open = cwd === activeCwd || expandedPaths.has(cwd);
+          const open = openGroups.has(cwd);
           return (
             <Fragment key={cwd}>
-              <FolderItem name={baseName(cwd)} cwd={cwd} open={open} pinned={cwd === activeCwd}
+              <FolderItem name={baseName(cwd)} cwd={cwd} open={open}
                           status={groupStatus(ss)} count={ss.length}
-                          onToggle={() => { if (cwd !== activeCwd) onToggleFolder(cwd); }} />
+                          onToggle={() => onToggleGroup(cwd)} />
               {open ? ss.map((s) => (
-                <SessionItem key={s.id} s={s} depth={1} active={s.id === current} onSelect={onSelect} />
+                <SessionItem key={s.id} s={s} nested active={s.id === current} onSelect={onSelect} />
               )) : null}
             </Fragment>
           );
         })
-        : visible.map((s) => <SessionItem key={s.id} s={s} depth={0} active={s.id === current} onSelect={onSelect} showProject />)}
+        : visible.map((s) => <SessionItem key={s.id} s={s} nested={false} active={s.id === current} onSelect={onSelect} showProject />)}
       {archived.length ? (
         <Fragment key="archived">
           <div class="h-[26px] flex items-center gap-1.5 pl-2 pr-2.5 text-text3">
@@ -100,7 +107,7 @@ const SessionList = ({ sessions, current, onSelect, showArchived, grouped, expan
             <span class="text-[.76rem] font-semibold">archived</span>
             <span class="ml-auto text-[.68rem] text-text3 tabular-nums">{archived.length}</span>
           </div>
-          {archived.map((s) => <SessionItem key={s.id} s={s} depth={1} active={s.id === current} onSelect={onSelect} showProject={!grouped} />)}
+          {archived.map((s) => <SessionItem key={s.id} s={s} nested active={s.id === current} onSelect={onSelect} showProject={!grouped} />)}
         </Fragment>
       ) : null}
     </div>
@@ -121,7 +128,7 @@ const CheckRow = ({ label, on, onToggle }) => (
 // ── sidebar ───────────────────────────────────────────────────────────────
 export const Sidebar = ({ class: cls, sessions, current, onNew, onSelect, newCwd, setNewCwd,
                           showArchived, onToggleArchived, grouped, onToggleGrouped,
-                          expandedPaths, onToggleFolder, onCollapseAll }) => {
+                          openGroups, onToggleGroup, onCollapseAll }) => {
   // The new-session modal (header `+`); the cwd input inside it binds to the
   // app-level `newCwd` so the open session's cwd still pre-fills it.
   const [showNew, setShowNew] = useState(false);
@@ -130,8 +137,7 @@ export const Sidebar = ({ class: cls, sessions, current, onNew, onSelect, newCwd
   return (
     <aside class={cls}>
       {/* Header row: the label follows the grouping (Projects/Sessions); the
-          collapse-all folds every user-expanded group (the open session's
-          group stays open), `+` opens the new-session modal. */}
+          collapse-all folds every group, `+` opens the new-session modal. */}
       <div class="flex items-center gap-1.5 pl-3.5 pr-2 pt-3 pb-1">
         <span class="text-[.66rem] font-bold tracking-[.06em] uppercase text-text3">
           {grouped ? 'Projects' : 'Sessions'}
@@ -153,7 +159,7 @@ export const Sidebar = ({ class: cls, sessions, current, onNew, onSelect, newCwd
 
       {/* Session list */}
       <SessionList sessions={sessions} current={current} onSelect={onSelect} showArchived={showArchived}
-                   grouped={grouped} expandedPaths={expandedPaths} onToggleFolder={onToggleFolder} />
+                   grouped={grouped} openGroups={openGroups} onToggleGroup={onToggleGroup} />
 
       {/* Setting checkboxes + status line */}
       <div class="border-t border-hairline">
