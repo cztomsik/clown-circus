@@ -99,8 +99,8 @@ const App = () => {
   const [sideOpen, setSideOpen] = useState(isWide);
   // Archived sessions are fetched (useSessions) but hidden by default; the sidebar toggle flips this. Not persisted.
   const [showArchived, setShowArchived] = useState(false);
-  // Group the sidebar by project (cwd); persisted (see useLocalStorage).
-  const [grouped, setGrouped] = useLocalStorage('clown-circus-grouped', true);
+  // Group the sidebar by project (cwd); transient view state, not persisted.
+  const [grouped, setGrouped] = useState(true);
   // Open project groups — the single source of truth for sidebar openness.
   // Seeded by the selection (below) and otherwise pure user intent: the set
   // always reproduces what's on screen. Transient, never persisted.
