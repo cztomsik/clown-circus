@@ -39,17 +39,24 @@ and the constraints it must keep satisfying. Per-file source map:
   (`retry`, `compact`, `undo`, …) is **not** in the menu; it lives in the
   composer as slash commands.
 - **Model & provider picker** (`ModelSelect.tsx`) — a select-styled button
-  opening a **two-pane** modal. Left: **providers** as compact rows (key-
-  status dot, model count once fetched; clicking browses its models; a `⋮`
-  menu refreshes / edits / deletes — delete confirms inline, counting the
-  sessions whose ref names the provider — no `confirm()` dialogs;
-  `+ add provider` pinned at the bottom). Right: a **model filter** and the
-  browsed provider's model list (radio rows; an eye badge marks models that
+  opening a **two-pane** modal. Left: **providers** as compact rows (key-status
+  dot; clicking browses its models; a `⋮` menu edits / deletes — delete confirms
+  inline, counting the sessions whose ref names the provider — no `confirm()`
+  dialogs; `+ add provider` pinned at the bottom). Right: a **model filter** and
+  the browsed provider's model list (radio rows; an eye badge marks models that
   accept image input — from `architecture.input_modalities` when the provider
-  exposes it, else assumed capable), plus a 4-way **reasoning-effort** toggle
-  (`low`/`medium`/`high`/`xhigh`) pinned at the bottom. The add/edit-provider
-  form takes over the right pane (the name *is* the immutable id; the key
-  field is sent only when a new key is typed); saving a new provider selects
+  exposes it, else assumed capable; the pane header counts the list it prints,
+  `shown/total` while filtering — a provider nobody has fetched shows no count
+  anywhere, rather than a stale one). A list blanks only while loading for the
+  first time; a refresh keeps the previous list (and its count) on screen.
+  Re-opening the picker and switching provider remount the browsed query (a
+  remount always refetches), a saved edit invalidates it — so there is no
+  refresh button, only a `retry` link where a failed fetch printed its error.
+  Pinned at the bottom: the 4-way **reasoning-effort** toggle
+  (`low`/`medium`/`high`/`xhigh`). The add/edit-provider form takes over the
+  right pane, and opening it *browses* that provider — the form and the model
+  query are always scoped to the same one (the name *is* the immutable id; the
+  key field is sent only when a new key is typed); saving a new provider selects
   it and lands on its model list. Each pane scrolls on its own. Pure client
   state: the picked `<provider>:<model>` ref + effort ride in the body of
   every send and pre-fill from the open session's last-used values. A set
@@ -121,6 +128,14 @@ and the constraints it must keep satisfying. Per-file source map:
   the pre-built `webui/vendor/` assets as-is and never builds or watches
   (it warns on startup if they are missing). Upgrading a UI library = bump
   `package.json` + `npm install` + `npm run build`.
+- **Shared UI state lives in `webui/preact-utils/`, not in props.** Cross-cutting
+  state is not drilled down from `app.tsx`: components read the signal-backed
+  shared hooks (`useTheme`, `useFlash`, `useMediaQuery`, `useLocalStorage`) and
+  fetch through `useQuery`, which interns one query per fetcher + args. So a
+  widely consumed query must keep stable args — `/sessions` is fetched with none
+  and filtered client-side. The directory is imported as
+  `@cztomsik/preact-utils` via a tsconfig `paths` alias (not an `npm install`
+  dependency) until it is extracted into its own repository.
 - **No un-sanitised HTML injection.** Agent output is untrusted: all content
   renders as Preact text **except** user/assistant message text, which
   `Markdown.tsx` parses (marked, GFM) and sanitises (DOMPurify, with

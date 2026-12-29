@@ -43,7 +43,9 @@ persists in a local SQLite file, so state survives restarts.
 
 ## Source Structure
 
-Flat: one file per concern, no per-feature subdirectories.
+Flat: one file per concern, no per-feature subdirectories. The one exception is
+`webui/preact-utils/` — a self-contained, framework-glue library rather than a
+feature directory.
 
 | File | Purpose |
 |------|---------|
@@ -68,11 +70,12 @@ Flat: one file per concern, no per-feature subdirectories.
 | `webui/index.html` | Thin shell served at `/`: one `<link>` (tailwind.css), `#root`, one `<script>` (bundle.js) — no static UI markup |
 | `webui/styles.css` | All UI styles: Tailwind v4 `@theme` tokens (dark + light) + the plain CSS utilities don't cover; compiled to `webui/vendor/tailwind.css` |
 | `webui/app.tsx` | Root component (bundle entry): model-ref state, per-session composer drafts, and the cross-cutting orchestration (select/send/actions) |
-| `webui/hooks.ts` | Composable hooks: config/providers fetch, per-provider model list, 10 s poll, SSE, `useLocalStorage`, `#/session/<id>` hash routing |
+| `webui/hooks.ts` | App-specific hooks: `useSessionView` (the detail snapshot + its SSE subscription), `useAttachments` (composer images) — a provider's model list needs no hook, it is one `useQuery(api.providers.models, [id])` |
+| `webui/preact-utils/` | The shared UI-state layer, imported as `@cztomsik/preact-utils` through a tsconfig `paths` alias (not `node_modules`) until it moves to its own repo: `useQuery` (cached fetch, shared per query key), `useFlash`, `useTheme`, `useLocalStorage`, `useMediaQuery` |
 | `webui/primitives.tsx` | Mini UI kit: `IconBtn`, `PrimaryBtn`, `StatusDot`, `Spinner`, `Switch`, `Modal`, `Menu` |
 | `webui/icons.tsx` | Lucide-backed icon adapters (fixed size/stroke, inherit `currentColor`) + the bespoke `AppIcon` brand mark and `IcCollapseAll` |
 | `webui/Header.tsx` | Unified top bar: sidebar toggle, status + token readout, model picker (incl. provider management), theme toggle, `×` close, `⋮` actions menu |
-| `webui/Sidebar.tsx` | Project-grouped session list + Sessions/Projects header with the `+` that opens the new-session modal + "show archived" toggle |
+| `webui/Sidebar.tsx` | Project-grouped session list (subscribes to the shared `/sessions` query) + Sessions/Projects header with the `+` that opens the new-session modal + "show archived" toggle |
 | `webui/NewSession.tsx` | New-session modal: cwd input + Create (the create flow itself lives in `app.tsx`'s `onNew`) |
 | `webui/Main.tsx` | Right-hand pane: error banner, transcript, composer |
 | `webui/Message.tsx` | Transcript rendering: user/assistant/tool blocks, collapsible tool-call pairs, ends with the status strip |
@@ -80,7 +83,7 @@ Flat: one file per concern, no per-feature subdirectories.
 | `webui/ToolCall.tsx` | Per-tool argument views (collapsible tool-call bodies) + the collapsed-summary title |
 | `webui/InputBar.tsx` | Composer: send/stop, slash-command palette, image attachments (paste + drag) |
 | `webui/ModelSelect.tsx` | Two-pane model + provider picker modal: provider rows (⋮ menu, inline delete confirm), add/edit-provider form, model list, reasoning-effort toggle |
-| `webui/api.ts` | REST + SSE client helpers (no Preact/DOM) |
+| `webui/api.ts` | REST + SSE client helpers (no Preact/DOM); provider responses are normalised here (`ModelList`), so no component parses raw provider JSON |
 | `webui/util.ts` | Pure helpers (no DOM/Preact): titles, tokens, model refs, slash commands, todos parsing, … |
 | `webui/image.ts` | Client-side image helpers (FileReader read, canvas downscale) |
 | `webui/Markdown.tsx` | Markdown → marked + DOMPurify → `dangerouslySetInnerHTML` (the UI's sole one) |

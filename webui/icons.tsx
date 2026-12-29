@@ -23,7 +23,6 @@ import {
   Sun,
   Trash,
   X,
-  Zap,
 } from 'lucide-preact';
 
 // The brand mark: a gradient rounded square with a right arrow; used on the empty state.
@@ -60,7 +59,6 @@ export const IcTrash = () => <Trash size={15} strokeWidth={1.9} />;
 
 // ── provider picker (the row ⋮ menus + the add/edit form) ───────────────────
 export const IcPencil = () => <Pencil size={15} strokeWidth={1.9} />;
-export const IcBolt = () => <Zap size={15} strokeWidth={1.9} />;
 
 // ── composer + forms ────────────────────────────────────────────────────────
 export const IcPlus = () => <Plus size={15} strokeWidth={2.2} />;

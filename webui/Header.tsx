@@ -2,6 +2,7 @@ import { IconBtn, Menu, StatusDot } from './primitives';
 import { ModelSelect } from './ModelSelect';
 import { fmtTokens, sessionTitle, vscodeUri } from './util';
 import { IcHamburger, IcDots, IcSun, IcMoon, IcCode, IcArchive, IcTrash, IcX } from './icons';
+import { useTheme } from '@cztomsik/preact-utils';
 
 // The ⋮ dropdown: session-level actions only — conversation manipulation
 // (retry, undo, clear, …) is composer-only as slash commands.
@@ -13,8 +14,10 @@ const menuItems = (view) => view ? [
   { key: 'delete', label: 'Delete session', icon: IcTrash, title: 'delete this session', danger: true, rule: true },
 ] : [];
 
-export const Header = ({ cfg, theme, sideOpen, onSideToggle, onThemeToggle, view, onAction, onDel, onClose,
-                   modelRef, providers, onPick, effort, onEffortChange, sessions, onProvidersChanged }) => {
+export const Header = ({ sideOpen, onSideToggle, view, onAction, onDel, onClose,
+                   value, onChange, effort, onEffortChange }) => {
+  const { theme, toggleTheme } = useTheme();
+
   const run = (key) => {
     if (key === 'open-vscode') {
       const uri = vscodeUri(view.cwd);
@@ -46,16 +49,15 @@ export const Header = ({ cfg, theme, sideOpen, onSideToggle, onThemeToggle, view
             {view.tokens ? <span title="total tokens in the last LLM response" class="hidden sm:block text-text3 text-[.7rem] whitespace-nowrap flex-none">{fmtTokens(view.tokens)} tok</span> : null}
             <IconBtn title="close session (back to the start screen)" aria-label="close session" onClick={onClose}><IcX /></IconBtn>
           </span>)
-          : <span class="flex-1 text-dim text-xs min-w-0 truncate">{cfg}</span>}
+          : null}
       </div>
 
       {/* Right: model picker (incl. provider management) + ⋮ + theme */}
       <div class="flex items-center gap-[7px] flex-none">
         {/* Model picker (model ref + provider cards with test/edit/delete +
             model list + reasoning effort — one modal, one header button) */}
-        <ModelSelect providers={providers} modelRef={modelRef} effort={effort}
-                     onPick={onPick} onPickEffort={onEffortChange}
-                     sessions={sessions} onChanged={onProvidersChanged} />
+        <ModelSelect value={value} effort={effort}
+                     onChange={onChange} onPickEffort={onEffortChange} />
 
         {/* Session actions (⋮) — only when a session is open */}
         {view ? (
@@ -65,7 +67,7 @@ export const Header = ({ cfg, theme, sideOpen, onSideToggle, onThemeToggle, view
 
         {/* Theme toggle */}
         <IconBtn title={theme === 'dark' ? 'switch to the light theme' : 'switch to the dark theme'} aria-label="toggle theme"
-                 onClick={onThemeToggle}>
+                 onClick={toggleTheme}>
           {theme === 'dark' ? <IcSun /> : <IcMoon />}
         </IconBtn>
       </div>

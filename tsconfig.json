@@ -12,6 +12,11 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "types": ["node"],
+    // Temporary alias: `@cztomsik/preact-utils` is a shared library that
+    // lives in webui/preact-utils until it moves to its own repository.
+    "paths": {
+      "@cztomsik/preact-utils": ["./webui/preact-utils"]
+    },
     "jsx": "react-jsx",
     "jsxImportSource": "preact"
   }

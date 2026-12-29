@@ -1,19 +1,19 @@
 import { render } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
-import { api } from './api';
+import { api, NO_MODELS } from './api';
 import { baseName, parseCommand, parseModelRef, SLASH_COMMANDS, sessionTitle } from './util';
 import { prepareImageDataURL } from './image';
-import {
-  useLocalStorage, useProviders, useModelsFor, useSessions, useSessionView, useAttachments, useFlash, useTheme,
-} from './hooks';
+import { useSessionView, useAttachments } from './hooks';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { Main } from './Main';
+import { useQuery, useFlash, useMediaQuery, useLocalStorage, useTheme, invalidate } from '@cztomsik/preact-utils';
 
-// md breakpoint: >= it the sidebar is in-flow; below it, an overlay drawer (auto-collapsed by default).
-const isWide = () => window.matchMedia('(min-width: 768px)').matches;
 // Composer-draft localStorage key per session (a useLocalStorage slot, removed with the session).
 const inputKey = (id) => `clown-circus-input-${id}`;
+// Palette per theme for the <meta name=theme-color> mirror (mobile status bar):
+// index.html ships the dark default, the effect below keeps it in sync at runtime.
+const THEME_COLOR: Record<string, string> = { dark: '#1c1c1e', light: '#f4f4f6' };
 // Deep link #/session/<id> — the routing source: select() writes it, close
 // clears it, load / back-forward re-derive the open session from it.
 const parseHash = () => location.hash.match(/^#\/session\/(.+)$/)?.[1] ?? null;
@@ -34,10 +34,10 @@ const ACTION_CMDS = new Set(['undo', 'undo-turn', 'retry', 'retry-turn', 'init',
 
 // ── root component: wires the hooks, keeps cross-cutting orchestration ─────
 const App = () => {
-  const { flash, flashMsg } = useFlash();
-  const { theme, toggleTheme } = useTheme();
-  const { sessions, refresh } = useSessions();
-  const { providers, refresh: refreshProviders } = useProviders();
+  const { flashMsg } = useFlash();
+  const { theme } = useTheme();
+  const { data: sessions = [] } = useQuery(api.sessions.list, []);
+  const { data: providers = [] } = useQuery(api.providers.list, []);
   // Model ref ("<provider>:<model>") the next send/create runs on — pre-filled
   // from the open session's pin (select()); an empty ref takes the first model
   // once a list loads. (No server-side default.)
@@ -47,12 +47,16 @@ const App = () => {
   const listProvider = refParts
     ? (providers.some((p) => p.id === refParts.provider) ? refParts.provider : null)
     : (providers[0]?.id ?? null);
-  const { ids: models, vision: visionModels, forProvider } = useModelsFor(listProvider);
+  // The picker's model list: one query interned per provider (a null key is
+  // idle), so `data` is either that provider's own or absent — which is exactly
+  // what the old hook's `forProvider` staleness gate existed to guarantee.
+  const modelList = useQuery(api.providers.models, listProvider ? [listProvider] : null);
+  const { ids: models, vision: visionModels } = modelList.data ?? NO_MODELS;
   const [current, setCurrent] = useState<string | null>(null);
 
   // Per-session composer draft: keyed by session id (no session → null key,
   // which disables persistence — see useLocalStorage).
-  const [input, setInput] = useLocalStorage(current ? inputKey(current) : null, '');
+  const input = useLocalStorage(current ? inputKey(current) : null, '');
   const [newCwd, setNewCwd] = useState('');
   // Reasoning effort for the next call: client state like the model, default
   // 'medium', pre-filled from the open session on select().
@@ -94,10 +98,13 @@ const App = () => {
     flashMsg(message);
     closeSession();
   };
-  const { view, patch } = useSessionView(current, { refresh, onFlash: flashMsg, onLoaded, onDeselect: onViewGone });
+  const { view, patch } = useSessionView(current, { onFlash: flashMsg, onLoaded, onDeselect: onViewGone });
   const { attachments, set: setAttachments, addFiles, removeAttachment } = useAttachments(flashMsg);
+  // md breakpoint: >= it the sidebar is in-flow; below it, an overlay drawer (auto-collapsed by default).
+  const isWide = useMediaQuery('(min-width: 768px)');
   const [sideOpen, setSideOpen] = useState(isWide);
-  // Archived sessions are fetched (useSessions) but hidden by default; the sidebar toggle flips this. Not persisted.
+  // /sessions returns archived included; hiding them is a UI choice, off by
+  // default, flipped by the sidebar toggle. Not persisted.
   const [showArchived, setShowArchived] = useState(false);
   // Group the sidebar by project (cwd); transient view state, not persisted.
   const [grouped, setGrouped] = useState(true);
@@ -128,40 +135,37 @@ const App = () => {
   }, [current, sessions]);
 
   // Pre-fill an *empty* ref with the first model (a set ref — even a stale one
-  // — is the truth and is never rewritten). Gated on `forProvider`: while a
-  // switch is in flight the loaded list is still the previous provider's.
+  // — is the truth and is never rewritten). A list that is still loading is
+  // empty, so a pending provider switch can never prefill the previous one.
   useEffect(() => {
-    if (forProvider !== listProvider) return;
     if (!modelRef && models.length) setModelRef(`${listProvider}:${models[0]}`);
-  }, [models, modelRef, forProvider, listProvider]);
+  }, [models, modelRef, listProvider]);
 
   // Image attachments only make sense for vision-capable models; an uncheckable ref (bad, gone, unlisted) counts as capable.
   const isVisionCapable = (ref: string) => {
     const parts = parseModelRef(ref);
-    if (!parts || forProvider !== parts.provider) return true;
+    if (!parts || parts.provider !== listProvider) return true;
     return !models.includes(parts.model) || visionModels.has(parts.model);
   };
 
-  // The /config summary (home dir) shown in the header when no session is open — a one-shot line, kept out of a hook.
-  const [cfg, setCfg] = useState('loading…');
-  useEffect(() => {
-    (async () => {
-      try { const c = await api.config.get(); setCfg(`home: ${c.home}`); }
-      catch { setCfg(''); }
-    })();
-  }, []);
-
   // Keep the drawer from covering the viewport when the window shrinks below the md breakpoint (resize / rotate).
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 768px)');
-    const onChange = (e: MediaQueryListEvent) => { if (!e.matches) setSideOpen(false); };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
+  useEffect(() => { if (!isWide) setSideOpen(false); }, [isWide]);
 
   useEffect(() => {
     document.title = view?.cwd ? `${sessionTitle(view)} · Clown-Circus` : 'Clown-Circus';
   }, [view?.cwd, view?.title]);
+
+  // Mirror the theme into <meta name=theme-color> (the mobile status-bar tint).
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme] ?? THEME_COLOR.dark);
+  }, [theme]);
+
+  // The session-list poll: SSE covers only the open view, so this is what keeps
+  // background sessions honest (finished run, error, archived elsewhere).
+  useEffect(() => {
+    const t = setInterval(() => invalidate(api.sessions.list), 10_000);
+    return () => clearInterval(t);
+  }, []);
 
   // SSE events carry transcript + status, not meta — mirror the open session's
   // title from the polled list into the view (the header + tab title read it).
@@ -173,11 +177,11 @@ const App = () => {
   // Select: the view hook owns the detail fetch + stream lifecycle — this is
   // just the hash write, the state flip, the drawer collapse, and the list refresh.
   const select = (id: string) => {
-    if (!isWide()) setSideOpen(false); // on mobile, a tap on a session reveals the chat
+    if (!isWide) setSideOpen(false); // on mobile, a tap on a session reveals the chat
     hashIdRef.current = id;
     if (location.hash !== `#/session/${id}`) location.hash = `#/session/${id}`;
     setCurrent(id);
-    refresh();
+    invalidate(api.sessions.list);
   };
 
   // Create from the sidebar modal's cwd; resolves to whether it succeeded —
@@ -195,8 +199,7 @@ const App = () => {
         if (!confirm(`folder ${cwd} does not exist — create it?`)) return false;
         s = await api.sessions.create({ cwd, model: modelRef, reasoning_effort: effort, create: true });
       }
-      await refresh();
-      select(s.id);
+      select(s.id); // select() invalidates the list
       return true;
     } catch (err) { flashMsg(err.message); return false; }
   };
@@ -210,11 +213,11 @@ const App = () => {
       if (name === 'undo') {
         // The `remove` SSE event strips the transcript — only this side effect
         // lands here: restore the popped user message into the composer.
-        if (r?.undone) setInput(r.undone);
+        if (r?.undone) input.value = r.undone;
       } else if (name === 'archive' || name === 'unarchive') {
         // metadata-only flag: reflect it in the open view, refresh the list.
         patch({ archived: r.archived });
-        refresh();
+        invalidate(api.sessions.list);
       } else if (name === 'fork') {
         // fork: the server returns the new session; jump to it so the branch continues (the source stays open).
         select(r.id);
@@ -222,7 +225,7 @@ const App = () => {
         // everything else (undo-turn, retry, retry-turn, init, compact, clear,
         // trim): the stream updates the view (clear/trim's `refresh` event
         // refetches the detail); refresh the list.
-        refresh();
+        invalidate(api.sessions.list);
       }
     } catch (err) { flashMsg(err.message); }
   };
@@ -234,16 +237,16 @@ const App = () => {
     if (name === 'trim') {
       const n = arg === '' ? TRIM_KEEP_DEFAULT : Number(arg);
       if (!Number.isInteger(n) || n < 0) { flashMsg(`usage: /trim [turns] — keep the last n (default ${TRIM_KEEP_DEFAULT})`); return; }
-      setInput(''); void handleAction('trim', n); return;
+      input.value = ''; void handleAction('trim', n); return;
     }
     // Informational: the text stays in the composer (like /trim usage).
     if (name === 'help') { flashMsg(`commands: ${SLASH_COMMANDS.filter((c) => c.name !== 'help').map((c) => `/${c.name}`).join(' ')}`); return; }
     if (!ACTION_CMDS.has(name)) { flashMsg(`unknown command: /${name}`); return; }
-    setInput(''); void handleAction(name);
+    input.value = ''; void handleAction(name);
   };
 
   const send = async () => {
-    const text = input.trim();
+    const text = input.value.trim();
     if ((!text && !attachments.length) || !current) return;
     const parsed = parseCommand(text);
     if (parsed) { runCommand(parsed); return; }
@@ -251,7 +254,7 @@ const App = () => {
     if (view?.id !== current) return;
     if (view?.status === 'running') return;
     const savedAttachments = attachments;
-    setInput('');
+    input.value = '';
     setAttachments([]);
     try {
       let message;
@@ -266,9 +269,9 @@ const App = () => {
       } else {
         message = text;
       }
-      if (!modelRef) { flashMsg('no models available — check the LLM endpoint'); setInput(text); setAttachments(savedAttachments); return; }
+      if (!modelRef) { flashMsg('no models available — check the LLM endpoint'); input.value = text; setAttachments(savedAttachments); return; }
       await api.sessions.send(current, { message, model: modelRef, reasoning_effort: effort });
-    } catch (err) { flashMsg(err.message); setInput(text); setAttachments(savedAttachments); }
+    } catch (err) { flashMsg(err.message); input.value = text; setAttachments(savedAttachments); }
   };
 
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
@@ -290,7 +293,7 @@ const App = () => {
     try {
       await api.sessions.delete(current);
       try { localStorage.removeItem(inputKey(current)); } catch {}
-      if (next) select(next.id); else { closeSession(); refresh(); }
+      if (next) select(next.id); else { closeSession(); invalidate(api.sessions.list); }
     } catch (err) { flashMsg(err.message); }
   };
 
@@ -317,20 +320,19 @@ const App = () => {
 
   return (
     <div class="h-dvh flex flex-col">
-      <Header cfg={cfg} theme={theme} sideOpen={sideOpen}
-              onSideToggle={() => setSideOpen((o) => !o)} onThemeToggle={toggleTheme}
+      <Header sideOpen={sideOpen}
+              onSideToggle={() => setSideOpen((o) => !o)}
               view={view} onAction={handleAction} onDel={del} onClose={closeSession}
-              modelRef={modelRef} providers={providers}
-              onPick={setModelRef}
-              effort={effort} onEffortChange={setEffort}
-              sessions={sessions} onProvidersChanged={refreshProviders} />
+              value={modelRef}
+              onChange={setModelRef}
+              effort={effort} onEffortChange={setEffort} />
       <div class="flex-1 flex min-h-0">
         {sideOpen ? (
           // mobile (<md): fixed overlay drawer + backdrop; desktop (>=md):
           // display:contents wrapper, so the <aside> joins the flex row in-flow.
           <div class="fixed inset-0 z-40 flex md:contents">
             <Sidebar class="w-[280px] max-w-[85vw] md:max-w-none min-w-[220px] border-r border-hairline flex flex-col material shadow-xl md:shadow-none"
-                     sessions={sessions} current={current}
+                     current={current}
                      onNew={onNew} onSelect={select} newCwd={newCwd} setNewCwd={setNewCwd}
                      showArchived={showArchived} onToggleArchived={() => setShowArchived((v) => !v)}
                      grouped={grouped} onToggleGrouped={() => setGrouped((v) => !v)}
@@ -338,8 +340,8 @@ const App = () => {
             <div class="flex-1 bg-black/50 md:hidden" onClick={() => setSideOpen(false)}></div>
           </div>
         ) : null}
-        <Main view={view} flash={flash} cfg={cfg} sessions={sessions} onSelect={select}
-              input={input} setInput={setInput}
+        <Main view={view} onSelect={select}
+              input={input}
               attachments={attachments} onAddFiles={addFiles} onRemoveAttachment={removeAttachment}
               visionCapable={isVisionCapable(view?.model ?? '')}
               onSend={send} onStop={stop} onKey={onKey} />

@@ -78,12 +78,9 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
     return { model, effort };
   };
 
+  // Archived included — archiving is a UI grouping concern, so the client filters.
   app.get('/sessions', (req, res) => {
-    const { archived } = req.query;
-    // ?archived (true/1) includes archived sessions; absent/"false" → non-archived only.
-    // The web UI always fetches with the flag on and splits client-side.
-    const includeArchived = archived === 'true' || archived === '1';
-    res.json(manager.list({ includeArchived }));
+    res.json(manager.list());
   });
 
   app.post('/sessions', (req, res) => {
@@ -189,7 +186,7 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
     res.status(202).json(started(s));
   });
 
-  // Archive / unarchive: a metadata-only flag (allowed while running), hidden from the default list.
+  // Archive / unarchive: a metadata-only flag (allowed while running); /sessions always lists archived — the UI filters.
   app.post('/sessions/:id/archive', (req, res) => {
     const s = manager.require(req.params.id);
     s.setArchived(true);

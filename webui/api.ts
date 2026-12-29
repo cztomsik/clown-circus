@@ -1,6 +1,19 @@
 // All client → server traffic (REST + SSE), apart from the Preact components:
-// no DOM, no Preact; the only place that knows the REST shape.
+// no DOM, no Preact; the only place that knows the REST shape. Provider
+// responses are proxied verbatim, so normalising them is this module's job —
+// no component ever parses a raw provider payload.
 import type { WireEvent } from '../server/hub.ts';
+
+// A provider's models as the client knows them: `ids` in endpoint order, plus
+// the vision-capable subset. Providers name their models `id` or `name` (some
+// hand back bare strings), and only llama.cpp reports
+// `architecture.input_modalities` — a provider without the field is assumed
+// capable, so an unlisted model is never wrongly denied images.
+export type ModelList = { ids: string[]; vision: Set<string> };
+
+// The read of a `models` query that hasn't resolved (or is disabled): one
+// shared value, so callers never branch on undefined.
+export const NO_MODELS: ModelList = { ids: [], vision: new Set<string>() };
 
 // SSE handlers keyed by event name, payloads taken from the server's
 // WireEvent union (type-only import — erased at bundle time).
@@ -34,11 +47,22 @@ export const api = {
     create: (args: { name: string; base_url: string; api_key?: string }) => post('/providers', args),
     update: (id: string, args: { base_url?: string; api_key?: string | null }) => put(`/providers/${id}`, args),
     remove: (id: string) => del(`/providers/${id}`),
-    models: async (id: string) => (await get(`/providers/${id}/models`)).data,
+    models: async (id: string): Promise<ModelList> => {
+      const raw = (await get(`/providers/${id}/models`)).data ?? [];
+      const ids: string[] = [];
+      const vision = new Set<string>();
+      for (const m of raw) {
+        const mid = m?.id ?? m?.name ?? m;
+        if (!mid) continue;
+        ids.push(mid);
+        const modalities = m?.architecture?.input_modalities;
+        if (!Array.isArray(modalities) || modalities.includes('image')) vision.add(mid);
+      }
+      return { ids, vision };
+    },
   },
   sessions: {
-    list: ({ includeArchived }: { includeArchived?: boolean } = {}) =>
-      get(`/sessions${includeArchived ? '?archived=1' : ''}`),
+    list: () => get('/sessions'),
     get: (id: string) => get(`/sessions/${id}`),
     create: (args: { cwd: string; model: string; reasoning_effort: string; create?: boolean }) =>
       post('/sessions', args),

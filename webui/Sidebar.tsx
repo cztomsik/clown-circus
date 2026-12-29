@@ -4,6 +4,8 @@ import { baseName, sessionTitle, timeAgo, timeAgoShort } from './util';
 import { IconBtn, StatusDot } from './primitives';
 import { IcChevronDown, IcCheckSm, IcCollapseAll, IcError, IcPlus } from './icons';
 import { NewSession } from './NewSession';
+import { api } from './api';
+import { useQuery } from '@cztomsik/preact-utils';
 
 // A group's worst status, for the folded header dot — error outranks running;
 // idle/stopped are unremarkable and get no dot. Lets a folded group advertise
@@ -128,13 +130,18 @@ const CheckRow = ({ label, on, onToggle }) => (
 );
 
 // ── sidebar ───────────────────────────────────────────────────────────────
-export const Sidebar = ({ class: cls, sessions, current, onNew, onSelect, newCwd, setNewCwd,
+export const Sidebar = ({ class: cls, current, onNew, onSelect, newCwd, setNewCwd,
                           showArchived, onToggleArchived, grouped, onToggleGrouped,
                           openGroups, onToggleGroup, onCollapseAll }) => {
   // The new-session modal (header `+`); the cwd input inside it binds to the
   // app-level `newCwd` so the open session's cwd still pre-fills it.
   const [showNew, setShowNew] = useState(false);
+  // The shared /sessions query. Its args must stay `[]` — a filtered variant would
+  // be a separate cache entry that app.tsx's 10 s poll never refreshes.
+  const { data: sessions = [] } = useQuery(api.sessions.list, []);
   const errCount = sessions.filter((s) => !s.archived && s.status === 'error').length;
+  // Fixed for the process, so this fetches once (same cache key as the start screen).
+  const { data: cfg } = useQuery(api.config.get, []);
 
   return (
     <aside class={cls}>
@@ -171,8 +178,11 @@ export const Sidebar = ({ class: cls, sessions, current, onNew, onSelect, newCwd
       <div class="flex items-center gap-2 px-3.5 py-2 border-t border-hairline">
         <span class="w-[18px] h-[18px] rounded grid place-items-center text-white text-[.62rem] font-semibold flex-none"
               style={{ background: 'linear-gradient(145deg, #ff9f0a, #ff375f)' }}>L</span>
-        <span class="text-[.76rem] text-dim">localhost</span>
-        <span class="ml-auto flex items-center gap-2 text-[.68rem] text-text3">
+        {/* The real bind address; operator-chosen, so it truncates rather than pushing the counts out */}
+        <span class="min-w-0 truncate text-[.76rem] text-dim" title={cfg ? `clown home ${cfg.home}` : undefined}>
+          {cfg ? `${cfg.host}:${cfg.port}` : 'localhost'}
+        </span>
+        <span class="ml-auto flex-none flex items-center gap-2 text-[.68rem] text-text3">
           {errCount ? <span class="flex items-center gap-1 text-err" title={`${errCount} errored session${errCount > 1 ? 's' : ''}`}><IcError />{errCount}</span> : null}
           <span>{sessions.filter((s) => !s.archived).length} sessions</span>
         </span>

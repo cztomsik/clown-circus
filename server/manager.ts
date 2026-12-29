@@ -79,9 +79,8 @@ export class SessionManager {
     return s;
   }
 
-  list({ includeArchived = false } = {}) {
+  list() {
     return [...this.sessions.values()]
-      .filter((s) => includeArchived || !s.row.archived)
       .sort((a, b) => (a.row.created_at < b.row.created_at ? -1 : a.row.created_at > b.row.created_at ? 1 : 0))
       .map((s) => s.meta());
   }

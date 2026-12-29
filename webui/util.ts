@@ -46,21 +46,11 @@ export const fmtTokens = (n: number) => {
   return String(n);
 };
 
-// Normalise a /models entry ({id} | {name} | "id") to a plain id string.
-export const modelId = (m) => m?.id ?? m?.name ?? m;
-
 // A model ref "<provider>:<model>" → { provider, model }, or null when not exactly two ':'-separated parts.
 export const parseModelRef = (ref: string) => {
   const parts = ref.split(':');
   if (parts.length !== 2) return null;
   return { provider: parts[0], model: parts[1] };
-};
-
-// Whether a /models entry accepts image input: honour llama.cpp's modalities;
-// providers without the field (vLLM, …) are assumed vision-capable.
-export const isVisionModel = (m) => {
-  const modalities = m?.architecture?.input_modalities;
-  return !Array.isArray(modalities) || modalities.includes('image');
 };
 
 // The assistant chain-of-thought, whichever field the provider used (llama.cpp:

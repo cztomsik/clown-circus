@@ -3,26 +3,29 @@ import { Messages } from './Message';
 import { InputBar } from './InputBar';
 import { StatusDot, Kbd } from './primitives';
 import { AppIcon } from './icons';
+import { api } from './api';
+import { useQuery, useFlash } from '@cztomsik/preact-utils';
 
 const ErrorBox = ({ message }) => message
   ? <div class="mx-3 mt-2 p-2 px-2.5 border border-err text-err rounded whitespace-pre-wrap">{message}</div>
   : null;
 
-const Empty = ({ cfg, sessions, onSelect }) => {
+const Empty = ({ onSelect }) => {
+  const { data: cfg } = useQuery(api.config.get, []);
+  const { data: sessions = [] } = useQuery(api.sessions.list, []);
+
   const recent = sessions
     .filter((s) => !s.archived)
     .sort((a, b) => (Date.parse(b.last_activity) || 0) - (Date.parse(a.last_activity) || 0))
     .slice(0, 3);
+
   return (
-    <main class="relative flex-1 flex flex-col min-w-0 bg-content">
       <div class="flex-1 flex flex-col items-center justify-center gap-5 px-6 text-center">
         <div class="flex items-center gap-2.5">
           <AppIcon />
           <span class="text-[1.05rem] font-semibold tracking-[-.01em] text-ink">Clown-Circus</span>
         </div>
-        {cfg && cfg !== 'loading…'
-          ? <div class="text-[.72rem] font-mono text-text3 truncate max-w-full">{cfg}</div>
-          : null}
+        {cfg ? <div class="text-[.72rem] font-mono text-text3 truncate max-w-full">{`home: ${cfg.home}`}</div> : null}
         {recent.length ? (
           <div class="w-full max-w-sm flex flex-col items-stretch">
             <div class="text-[.66rem] font-bold tracking-[.04em] uppercase text-text3 mb-1.5 text-left">recent</div>
@@ -43,24 +46,57 @@ const Empty = ({ cfg, sessions, onSelect }) => {
           In the composer, <Kbd>/</Kbd> opens the command list.
         </p>
       </div>
-    </main>
   );
 };
 
 // Right-hand pane: error banner, the transcript (ending in the StatusStrip) +
 // the composer, or a placeholder when nothing is selected (status/actions live in the Header).
-export const Main = (p) => !p.view
-  ? <Empty cfg={p.cfg} sessions={p.sessions} onSelect={p.onSelect} />
-  : (
+export const Main = ({
+  view,
+  input,
+  attachments,
+  visionCapable,
+  onSelect,
+  onKey,
+  onSend,
+  onStop,
+  onAddFiles,
+  onRemoveAttachment,
+}) => {
+  const { flash } = useFlash();
+
+  return (
     <main class="flex-1 flex flex-col min-w-0 bg-content">
-      <ErrorBox message={p.flash ?? p.view.last_error} />
-      {/* keyed by session: remount resets the scroll "pinned" state so a
-           switch always lands at the bottom of the new transcript */}
-      <Messages key={p.view.id} messages={p.view.messages} running={p.view.status === 'running'} cwd={p.view.cwd}
-                todos={extractTodos(p.view.messages)} />
-      <InputBar running={p.view.status === 'running'} current={p.view.id} value={p.input}
-                onValue={p.setInput} onKey={p.onKey} onSend={p.onSend} onStop={p.onStop}
-                attachments={p.attachments} onAddFiles={p.onAddFiles} onRemoveAttachment={p.onRemoveAttachment}
-                visionCapable={p.visionCapable} />
+      <ErrorBox message={flash ?? view?.last_error} />
+
+      {!view ? (
+        <Empty onSelect={onSelect} />
+      ) : (
+        <>
+          {/* keyed by session: remount resets the scroll "pinned" state so a
+            switch always lands at the bottom of the new transcript */}
+          <Messages
+            key={view.id}
+            messages={view.messages}
+            running={view.status === "running"}
+            cwd={view.cwd}
+            todos={extractTodos(view.messages)}
+          />
+          <InputBar
+            running={view.status === "running"}
+            current={view.id}
+            value={input.value}
+            onValue={(v) => (input.value = v)}
+            onKey={onKey}
+            onSend={onSend}
+            onStop={onStop}
+            attachments={attachments}
+            onAddFiles={onAddFiles}
+            onRemoveAttachment={onRemoveAttachment}
+            visionCapable={visionCapable}
+          />
+        </>
+      )}
     </main>
   );
+};

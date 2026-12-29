@@ -104,7 +104,7 @@ CREATE TABLE sessions (
   last_activity  TEXT NOT NULL,
   last_error     TEXT,
   total_tokens   INTEGER NOT NULL DEFAULT 0,
-  archived       INTEGER NOT NULL DEFAULT 0,    -- hidden from the default list
+  archived       INTEGER NOT NULL DEFAULT 0,    -- UI grouping flag: `GET /sessions` always includes it, the client filters
   title          TEXT                        -- set once from the first user-sent message
 );
 
@@ -150,8 +150,9 @@ emits. **`SessionMeta`** — what listings expose — is the row plus
 5. **Destroyed** via `DELETE /sessions/:id` (aborts any running loop,
    removes the row — messages cascade — drops from memory).
 
-**Archived** is an orthogonal flag, not a status: `archive`/`unarchive`
-hide/restore from the default `GET /sessions` list. It is metadata-only
+**Archived** is an orthogonal flag, not a status: `archive`/`unarchive` set and
+clear it, and `GET /sessions` lists the session either way — hiding archived
+ones is the UI's grouping choice, filtered client-side. It is metadata-only
 (allowed while running, never touches the conversation) and the session
 stays fully addressable by id.
 
@@ -190,7 +191,7 @@ Base path `/`. All bodies/responses JSON except the SSE endpoint. Errors:
 | `PUT` | `/providers/:id` | Partial update (`base_url` and/or `api_key` — a string sets, `null`/`""` clears); `id` immutable |
 | `DELETE` | `/providers/:id` | Plain delete → `204`. Sessions' refs naming it stop resolving (`404` until re-picked) |
 | `GET` | `/config` | Read-only effective config (home, timeout_ms, host, port) |
-| `GET` | `/sessions` | List `SessionMeta[]` in `created_at` order (oldest first — stable; rows never jump on activity); `?archived` includes archived |
+| `GET` | `/sessions` | List `SessionMeta[]` in `created_at` order (oldest first — stable; rows never jump on activity); archived included — the UI filters |
 | `POST` | `/sessions` | Create: `cwd` (absolute; optional `create: true` creates a missing dir recursively), `model` ref, `reasoning_effort` — all required → `201` |
 | `GET` | `/sessions/:id` | Full session: meta + `messages` (incl. the derived system prompt) + `event_seq` — the resume position for the live SSE stream (§5.3) |
 | `DELETE` | `/sessions/:id` | Stop + delete (memory + DB) |

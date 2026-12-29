@@ -327,7 +327,8 @@ export class Session {
     return { keep: k, trimmed: n, truncatedResults, reasoningRemoved };
   }
 
-  // Flag archived (metadata-only, allowed while running) — hidden from the default `GET /sessions` list.
+  // Flag archived (metadata-only, allowed while running) — `GET /sessions` keeps
+  // returning it; hiding it is the UI's grouping decision, filtered client-side.
   setArchived(archived) {
     this.patchRow({ archived: !!archived });
   }
