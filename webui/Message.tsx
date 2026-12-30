@@ -2,7 +2,7 @@ import { useRef, useState, useLayoutEffect } from 'preact/hooks';
 import { ChevronRight } from 'lucide-preact';
 import { normalizeArgs, parseArgs, reasoningText, firstLine, contentText } from './util';
 import { ToolCall, toolCallTitle } from './ToolCall';
-import { Markdown } from './Markdown';
+import { Markdown } from './components';
 import { StatusStrip } from './StatusStrip';
 
 const PRE = 'm-0 py-2 px-2.5 whitespace-pre-wrap break-words';

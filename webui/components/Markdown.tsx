@@ -63,5 +63,12 @@ const render = (text: string) =>
     (t) => `<div class="table-wrap">${t}</div>`,
   );
 
-export const Markdown = ({ text, class: cls = null }: { text: string; class?: string | null }) =>
+export namespace Markdown {
+  export interface Props {
+    text: string;
+    class?: string | null;
+  }
+}
+
+export const Markdown = ({ text, class: cls = null }: Markdown.Props) =>
   <div class={cls ? `md ${cls}` : 'md'} dangerouslySetInnerHTML={{ __html: render(text) }} />;
