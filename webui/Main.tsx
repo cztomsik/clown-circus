@@ -74,7 +74,7 @@ export const Main = ({
           <Messages
             key={view.id}
             messages={view.messages}
-            running={view.status === "running"}
+            status={view.status}
             cwd={view.cwd}
             todos={extractTodos(view.messages)}
           />

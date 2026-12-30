@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'preact/hooks';
-import { Spinner } from './components';
+import { Spinner, StatusDot } from './components';
 import { todoSummary } from './util';
 
 const fmtElapsed = (total) => {
@@ -18,7 +18,8 @@ const Working = ({ elapsed, ariaHidden = false }) => (
   </span>
 );
 
-export const StatusStrip = ({ running, todos }) => {
+export const StatusStrip = ({ status, todos }) => {
+  const running = status === 'running';
   const [open, setOpen] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -31,6 +32,8 @@ export const StatusStrip = ({ running, todos }) => {
   const hasTodos = !!todos?.trim();
   if (!running && !hasTodos) return null;
   const { entries, tasks, done } = todoSummary(todos);
+  const pending = tasks.length - done;
+  const showProgress = running && tasks.length > 0 && pending > 0;
   const active = tasks.find((t) => t.inProgress)?.text;
   return (
     <div class={open && hasTodos ? 'border border-line rounded-lg overflow-hidden' : ''}>
@@ -44,7 +47,15 @@ export const StatusStrip = ({ running, todos }) => {
             {running ? <Working elapsed={elapsed} ariaHidden /> : null}
             <span class="font-medium shrink-0">Todos {tasks.length ? <span class="text-dim">{done}/{tasks.length}</span> : null}</span>
             <span class={`flex-1 min-w-0 truncate text-left ${open ? 'text-dim' : ''}`}>{active ? `— ${active}` : ''}</span>
-            <span class={`shrink-0 text-dim ${open ? '' : '-rotate-90'}`}>▾</span>
+            {showProgress
+              ? <span role="progressbar" aria-label="todo progress" aria-valuemin={0} aria-valuemax={tasks.length} aria-valuenow={done}
+                      title={`${done}/${tasks.length} todos done`}
+                      class="flex-none w-16 h-1 rounded-full bg-line overflow-hidden">
+                  <span class="block h-full bg-accent" style={{ width: `${(done / tasks.length) * 100}%` }} />
+                </span>
+              : (status === 'stopped' || status === 'error')
+                ? <StatusDot status={status} title={status} />
+                : null}
           </button>
         ) : running ? (
           <Working elapsed={elapsed} />

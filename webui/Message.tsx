@@ -187,7 +187,7 @@ const groupRuns = (blocks) => {
 
 const NEAR_BOTTOM = 80;
 
-export const Messages = ({ messages, running = false, cwd = '', todos = '' }) => {
+export const Messages = ({ messages, status, cwd = '', todos = '' }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [pinned, setPinned] = useState(true);
   const pinnedRef = useRef(true);
@@ -212,7 +212,7 @@ export const Messages = ({ messages, running = false, cwd = '', todos = '' }) =>
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && pinnedRef.current) el.scrollTop = el.scrollHeight;
-  }, [messages, running]);
+  }, [messages, status]);
 
   const groups = groupRuns(buildBlocks(messages));
   return (
@@ -222,7 +222,7 @@ export const Messages = ({ messages, running = false, cwd = '', todos = '' }) =>
           {groups.map((g, i) => g.blocks
             ? <div key={i} class="flex flex-col">{runRows(g.blocks, cwd)}</div>
             : <Message key={i} m={g.m} />)}
-          <StatusStrip running={running} todos={todos} />
+          <StatusStrip status={status} todos={todos} />
         </div>
       </div>
       {!pinned ? (
