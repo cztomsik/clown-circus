@@ -1,6 +1,5 @@
 import { useRef, useState, useLayoutEffect } from 'preact/hooks';
 import { ChevronRight } from 'lucide-preact';
-import { Dot, Guide } from './primitives';
 import { normalizeArgs, parseArgs, reasoningText, firstLine, contentText } from './util';
 import { ToolCall, toolCallTitle } from './ToolCall';
 import { Markdown } from './Markdown';
@@ -68,6 +67,16 @@ const buildBlocks = (messages) => {
   return blocks;
 };
 
+// The small bullet leading a quiet tool/reasoning line; `class` can retint it.
+const Dot = ({ class: cls = 'bg-text3' }) => (
+  <span class={`w-1 h-1 rounded-full ${cls} flex-none self-center opacity-85`}></span>
+);
+
+// The faint left-guided body that expands under a quiet line's summary; `class` adds per-caller spacing.
+const Guide = ({ class: cls = '', children }) => (
+  <div class={`mb-1.5 ml-[7px] py-1 pl-3.5 border-l border-line/70 ${cls}`}>{children}</div>
+);
+
 // A quiet "thing that happened" line: bullet + dim label + optional muted
 // status, expanding to a faint, indented detail under a left guide (no box).
 // The native <details> triangle is hidden (styles.css) in favour of the bullet.
@@ -84,7 +93,7 @@ const Activity = ({ label, status = null, mono = false, children }) => (
 );
 
 // The 4-column summary grid shared by the quiet expandable lines: dot · label · preview · status.
-const QUIET_ROW = 'grid grid-cols-[6px_minmax(0,auto)_minmax(0,1fr)_auto] items-baseline gap-x-2.5 py-[3px] pl-1 pr-1.5 text-xs cursor-pointer select-none list-none rounded hover:bg-material2 transition-colors';
+const QUIET_ROW = 'grid grid-cols-[6px_minmax(0,auto)_minmax(0,1fr)_auto] items-baseline gap-x-2 py-1 pl-1 text-xs cursor-pointer select-none list-none';
 
 // One quiet call+result line: a 4-column summary grid (dot · name · arg ·
 // state); expanded, a faint guide holds the call (ToolCall) above the result.
@@ -99,8 +108,8 @@ const ToolPair = ({ tc, result, cwd }) => {
     <details class="q-activity group">
       <summary class={QUIET_ROW}>
         <Dot />
-        <span class="text-dim font-medium whitespace-nowrap">{name}</span>
-        {arg ? <span class="text-text3 whitespace-nowrap overflow-hidden text-ellipsis font-mono">{arg}</span> : null}
+        <span class="text-dim font-medium whitespace-nowrap group-hover:text-ink/70">{name}</span>
+        {arg ? <span class="text-text3 whitespace-nowrap overflow-hidden text-ellipsis font-mono group-hover:text-dim">{arg}</span> : null}
         {result ? <span class={`${failed ? 'text-err' : 'text-text3'} text-[.72rem] justify-self-end whitespace-nowrap opacity-90 font-mono`}>{firstLine(contentText(result.content), 40)}</span> : null}
       </summary>
       <Guide class="space-y-1.5">
@@ -117,8 +126,8 @@ const Reasoning = ({ text }) => (
   <details class="q-activity group">
     <summary class={QUIET_ROW}>
       <Dot />
-      <span class="text-dim font-medium whitespace-nowrap">reasoning</span>
-      <span class="text-text3 whitespace-nowrap overflow-hidden text-ellipsis">{firstLine(text, 60)}</span>
+      <span class="text-dim font-medium whitespace-nowrap group-hover:text-ink/70">reasoning</span>
+      <span class="text-text3 whitespace-nowrap overflow-hidden text-ellipsis group-hover:text-dim">{firstLine(text, 60)}</span>
     </summary>
     <Guide>
       <Pre text={text} class="m-0 text-dim text-xs whitespace-pre-wrap break-words" />
@@ -135,7 +144,7 @@ const runRows = (blocks, cwd) => {
     const m = b.m;
     const r = reasoningText(m);
     if (r) rows.push(<Reasoning key={k++} text={r} />);
-    if (m.content) rows.push(<Markdown key={k++} text={m.content} />);
+    if (m.content) rows.push(<Markdown key={k++} text={m.content} class="py-3" />);
     if (b.pairs) for (const p of b.pairs) rows.push(<ToolPair key={k++} tc={p.tc} result={p.result} cwd={cwd} />);
   }
   return rows;
@@ -238,9 +247,9 @@ export const Messages = ({ messages, running = false, cwd = '', todos = '' }) =>
   return (
     <div class="relative flex-1 flex flex-col min-h-0">
       <div ref={ref} class="flex-1 overflow-y-auto" onScroll={onScroll}>
-        <div class="max-w-3xl mx-auto w-full p-3 flex flex-col gap-3">
+        <div class="max-w-3xl mx-auto w-full px-3 flex flex-col gap-3">
           {groups.map((g, i) => g.blocks
-            ? <div key={i} class="flex flex-col gap-1">{runRows(g.blocks, cwd)}</div>
+            ? <div key={i} class="flex flex-col">{runRows(g.blocks, cwd)}</div>
             : <Message key={i} m={g.m} />)}
           <StatusStrip running={running} todos={todos} />
         </div>

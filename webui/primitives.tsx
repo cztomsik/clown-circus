@@ -28,16 +28,6 @@ export const StatusDot = ({ status, size = 'w-2 h-2', title = undefined }) => (
 // The CSS spinner (styles.css) — the single "in flight" glyph.
 export const Spinner = ({ class: cls = '' }) => <span class={`spinner ${cls}`}></span>;
 
-// The small bullet leading a quiet tool/reasoning line (Message.tsx); `class` can retint it.
-export const Dot = ({ class: cls = 'bg-text3' }) => (
-  <span class={`w-[5px] h-[5px] rounded-full ${cls} flex-none self-center opacity-85`}></span>
-);
-
-// The faint left-guided body that expands under a quiet line's summary; `class` adds per-caller spacing.
-export const Guide = ({ class: cls = '', children }) => (
-  <div class={`mb-1.5 ml-[7px] py-1 pl-3.5 border-l border-line/70 ${cls}`}>{children}</div>
-);
-
 export const Kbd = ({ children }) => (
   <kbd class="text-[11px] leading-none px-1 py-[1px] rounded border border-line bg-line/40 text-dim">{children}</kbd>
 );
