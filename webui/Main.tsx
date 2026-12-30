@@ -30,7 +30,7 @@ const Empty = ({ onSelect }) => {
           <div class="w-full max-w-sm flex flex-col items-stretch">
             <div class="text-[.66rem] font-bold tracking-[.04em] uppercase text-text3 mb-1.5 text-left">recent</div>
             {recent.map((s) => (
-              <div key={s.id} class="px-3 py-2 rounded-lg hover:bg-material2 cursor-pointer flex items-center gap-2.5 transition-colors text-left"
+              <div key={s.id} class="px-3 py-2 rounded-lg hover:bg-material2 cursor-pointer flex items-center gap-2.5 text-left"
                    onClick={() => onSelect(s.id)}>
                 <StatusDot status={s.status} />
                 <div class="min-w-0">

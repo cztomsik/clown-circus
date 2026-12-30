@@ -33,7 +33,7 @@ const NESTED_PAD = '32px';
 // selected row gets the IDE-style accent bar. The full detail (cwd, status,
 // …) lives in the hover tooltip.
 const SessionItem = ({ s, nested, active, onSelect, showProject = false }) => (
-  <div class={`relative h-[26px] flex items-center gap-2 pr-2.5 cursor-pointer transition-colors ${active ? 'bg-accent/15' : 'hover:bg-material2'} ${s.archived ? 'opacity-50' : ''}`}
+  <div class={`relative h-[26px] flex items-center gap-2 pr-2.5 cursor-pointer ${active ? 'bg-accent/15' : 'hover:bg-material2'} ${s.archived ? 'opacity-50' : ''}`}
        style={{ paddingLeft: nested ? NESTED_PAD : PAD }}
        title={`${sessionTitle(s)}\n${s.cwd} · ${s.status} · ${timeAgo(s.last_activity)} · ${s.message_count} msgs`}
        onClick={() => onSelect(s.id)}>
@@ -56,9 +56,9 @@ const SessionItem = ({ s, nested, active, onSelect, showProject = false }) => (
 // folds freely afterwards, including that one.
 const FolderItem = ({ name, cwd, open, status, count, onToggle }) => (
   <button type="button" title={cwd}
-          class="w-full h-[26px] flex items-center gap-1.5 pr-2.5 pl-2 text-left transition-colors hover:bg-material2 cursor-pointer"
+          class="w-full h-[26px] flex items-center gap-1.5 pr-2.5 pl-2 text-left hover:bg-material2 cursor-pointer"
           onClick={onToggle}>
-    <span class={`flex-none text-text3 transition-transform duration-150 ${open ? '' : '-rotate-90'}`}><IcChevronDown /></span>
+    <span class={`flex-none text-text3 ${open ? '' : '-rotate-90'}`}><IcChevronDown /></span>
     <span class="truncate text-[.76rem] font-semibold text-dim">{name}</span>
     {!open ? (
       <span class="ml-auto flex items-center gap-1.5 flex-none">
@@ -121,8 +121,8 @@ const SessionList = ({ sessions, current, onSelect, showArchived, grouped, openG
 // ── setting row (label + checkbox — the IDE-settings idiom) ──────────────
 const CheckRow = ({ label, on, onToggle }) => (
   <button type="button" title={label} aria-pressed={on} onClick={onToggle}
-          class="w-full h-[26px] flex items-center gap-2.5 px-3.5 text-[.78rem] text-dim transition-colors hover:bg-material2 hover:text-ink cursor-pointer">
-    <span class={`w-[13px] h-[13px] rounded-[3px] grid place-items-center flex-none transition-colors ${on ? 'bg-accent text-white' : 'border border-text3 text-transparent'}`}>
+          class="w-full h-[26px] flex items-center gap-2.5 px-3.5 text-[.78rem] text-dim hover:bg-material2 hover:text-ink cursor-pointer">
+    <span class={`w-[13px] h-[13px] rounded-[3px] grid place-items-center flex-none ${on ? 'bg-accent text-white' : 'border border-text3 text-transparent'}`}>
       <IcCheckSm />
     </span>
     {label}

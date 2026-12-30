@@ -6,13 +6,13 @@ import { SLASH_COMMANDS } from './util';
 // The single circular action slot: the accent send when idle, morphing in place to a red stop (no reflow).
 const Action = ({ running, canSend, onSend, onStop }) => running
   ? (
-    <button class="w-8 h-8 rounded-full grid place-items-center bg-err text-white cursor-pointer hover:brightness-105 transition"
+    <button class="w-8 h-8 rounded-full grid place-items-center bg-err text-white cursor-pointer hover:brightness-105"
             title="stop the running turn" aria-label="stop" onClick={onStop}>
       <IcStop />
     </button>
   )
   : (
-    <button class="w-8 h-8 rounded-full grid place-items-center bg-accent text-white cursor-pointer hover:brightness-105 transition
+    <button class="w-8 h-8 rounded-full grid place-items-center bg-accent text-white cursor-pointer hover:brightness-105
                    disabled:bg-line disabled:text-dim disabled:cursor-default disabled:hover:brightness-100"
             title="send" aria-label="send" disabled={!canSend} onClick={onSend}>
       <IcSend />
@@ -111,7 +111,7 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
             ))}
           </div>
         ) : null}
-        <div class={`border rounded-[15px] bg-field overflow-hidden transition
+        <div class={`border rounded-[15px] bg-field overflow-hidden
                     focus-within:border-accent focus-within:ring-[3px] focus-within:ring-accent/20
                     ${dragOver ? 'border-accent' : 'border-line'}`}>
           {/* Image attachments sit inside the box, above the text (they belong to
@@ -123,7 +123,7 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
                   <img src={a.dataUrl} alt={a.name} class="w-full h-full object-cover" />
                   {/* Hover-gated only on desktop: touch devices never fire :hover,
                       so below md the × is always visible. */}
-                  <button class="absolute top-0.5 right-0.5 w-6 h-6 flex items-center justify-center bg-black/60 text-white text-xs rounded-full cursor-pointer transition-opacity md:opacity-0 md:group-hover:opacity-100"
+                  <button class="absolute top-0.5 right-0.5 w-6 h-6 flex items-center justify-center bg-black/60 text-white text-xs rounded-full cursor-pointer md:opacity-0 md:group-hover:opacity-100"
                           onClick={() => onRemoveAttachment(a.id)}>×</button>
                 </div>
               ))}

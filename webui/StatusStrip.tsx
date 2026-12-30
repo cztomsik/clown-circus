@@ -47,14 +47,14 @@ export const StatusStrip = ({ running, todos }) => {
           // The whole row is the toggle; inset + rounded when expanded so the
           // hover reads as a row inside the card, not a full-bleed band.
           <button class={open
-            ? 'flex-1 min-w-0 flex items-center gap-2.5 m-[2px] px-2.5 py-1.5 text-xs text-left cursor-pointer rounded-md hover:bg-material2 transition-colors'
-            : 'flex-1 min-w-0 flex items-center gap-2.5 px-1.5 py-1 text-xs text-dim text-left cursor-pointer rounded hover:bg-material2 transition-colors'}
+            ? 'flex-1 min-w-0 flex items-center gap-2.5 m-[2px] px-2.5 py-1.5 text-xs text-left cursor-pointer rounded-md hover:bg-material2'
+            : 'flex-1 min-w-0 flex items-center gap-2.5 px-1.5 py-1 text-xs text-dim text-left cursor-pointer rounded hover:bg-material2'}
                 title={open ? 'collapse todos' : 'expand todos'}
                 onClick={() => setOpen((o) => !o)}>
             {running ? <Working elapsed={elapsed} ariaHidden /> : null}
             <span class="font-medium shrink-0">Todos {tasks.length ? <span class="text-dim">{done}/{tasks.length}</span> : null}</span>
             <span class={`flex-1 min-w-0 truncate text-left ${open ? 'text-dim' : ''}`}>{active ? `— ${active}` : ''}</span>
-            <span class={`shrink-0 text-dim transition-transform ${open ? '' : '-rotate-90'}`}>▾</span>
+            <span class={`shrink-0 text-dim ${open ? '' : '-rotate-90'}`}>▾</span>
           </button>
         ) : running ? (
           <Working elapsed={elapsed} />

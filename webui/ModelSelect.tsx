@@ -10,7 +10,7 @@ import { invalidate, useQuery } from '@cztomsik/preact-utils';
 const EFFORTS = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'XHigh']];
 
 const FIELD = 'w-full text-ink bg-field border border-line rounded-lg py-1.5 px-2.5 text-[.78rem] focus:outline-none focus:border-accent';
-const BTN = 'h-[26px] px-2.5 rounded-md text-[.74rem] font-medium cursor-pointer transition-colors border';
+const BTN = 'h-[26px] px-2.5 rounded-md text-[.74rem] font-medium cursor-pointer border';
 // Mirrors server/providers.ts — id must be path- and split-safe.
 const NAME_RE = /^[\w_]+$/;
 
@@ -177,7 +177,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
   return (
     <>
       <button type="button" onClick={openModal} title="model" aria-label="model"
-              class="inline-flex items-center gap-2 h-9 pl-[11px] pr-[8px] rounded-[7px] border border-line bg-field text-left cursor-pointer transition-colors hover:bg-card max-w-[240px]">
+              class="inline-flex items-center gap-2 h-9 pl-[11px] pr-[8px] rounded-[7px] border border-line bg-field text-left cursor-pointer hover:bg-card max-w-[240px]">
         {/* Label + meta collapse to just the chevron below sm, so the header's
             session title gets the room on narrow screens. */}
         <span class="hidden sm:flex flex-col min-w-0">
@@ -223,7 +223,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
           {notice ? <div class="px-3 pb-1 text-[.72rem] text-err">{notice}</div> : null}
           <div class="flex-none border-t border-hairline p-2">
             <button type="button" onClick={() => { setForm({ id: null }); setConfirmFor(null); }}
-                    class="flex items-center gap-1.5 w-full px-2.5 py-2 rounded-lg text-[.78rem] text-dim cursor-pointer transition-colors hover:bg-material2 hover:text-ink">
+                    class="flex items-center gap-1.5 w-full px-2.5 py-2 rounded-lg text-[.78rem] text-dim cursor-pointer hover:bg-material2 hover:text-ink">
               <IcPlus /> add provider
             </button>
           </div>
@@ -260,7 +260,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
                 )
                 : shown.length ? shown.map((m) => (
                   <button key={m} type="button" title={m}
-                          class="flex items-center gap-[11px] w-full px-2.5 py-[7px] rounded-lg text-[.83rem] text-left cursor-pointer transition-colors hover:bg-material2"
+                          class="flex items-center gap-[11px] w-full px-2.5 py-[7px] rounded-lg text-[.83rem] text-left cursor-pointer hover:bg-material2"
                           onClick={() => { onChange(`${activeBrowse}:${m}`); setOpen(false); }}>
                     <span class="w-[17px] grid place-items-center flex-none text-accent">
                       {activeBrowse === parts?.provider && m === parts?.model ? <IcCheck /> : null}
@@ -278,7 +278,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
               <div class="grid grid-cols-4 gap-1 p-1 rounded-lg bg-field border border-line">
                 {EFFORTS.map(([v, l]) => (
                   <button key={v} type="button" title={`reasoning effort: ${l}`}
-                          class={`h-[26px] rounded-md text-[.74rem] font-medium cursor-pointer transition-colors ${effort === v ? 'bg-sel text-ink' : 'text-dim hover:text-ink'}`}
+                          class={`h-[26px] rounded-md text-[.74rem] font-medium cursor-pointer ${effort === v ? 'bg-sel text-ink' : 'text-dim hover:text-ink'}`}
                           onClick={() => onPickEffort(v)}>{l}</button>
                 ))}
               </div>

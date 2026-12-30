@@ -5,7 +5,7 @@ import { useState, useEffect } from 'preact/hooks';
 // The app's small shared building blocks: one component per idiom, data-free.
 
 // ── buttons ────────────────────────────────────────────────────────────
-const ICON_BTN = 'w-[30px] h-[30px] rounded-lg grid place-items-center text-dim transition-colors hover:bg-material2 hover:text-ink border border-transparent flex-none cursor-pointer';
+const ICON_BTN = 'w-[30px] h-[30px] rounded-lg grid place-items-center text-dim hover:bg-material2 hover:text-ink border border-transparent flex-none cursor-pointer';
 
 // Square ghost icon button — the default shape for every icon-only action; `class` can tweak size/colour.
 export const IconBtn = ({ class: cls = '', children, ...rest }) => (
@@ -13,7 +13,7 @@ export const IconBtn = ({ class: cls = '', children, ...rest }) => (
 );
 
 // Gradient primary (filled) button — the one real CTA per view (the new-session modal's Create).
-const PRIMARY = 'h-[34px] w-full rounded-lg text-white text-[.84rem] font-medium flex items-center justify-center gap-2 grad-accent cursor-pointer transition-[filter] hover:brightness-105';
+const PRIMARY = 'h-[34px] w-full rounded-lg text-white text-[.84rem] font-medium flex items-center justify-center gap-2 grad-accent cursor-pointer hover:brightness-105';
 export const PrimaryBtn = ({ class: cls = '', children, ...rest }) => (
   <button type="button" class={`${PRIMARY} ${cls}`} {...rest}>{children}</button>
 );
@@ -65,7 +65,7 @@ export const Modal = ({ open, onClose, title = null, children, class: cls = MODA
 // Icon-triggered popover (the ⋮ menus, the slash palette). Owns its open
 // state: a backdrop click, Escape, or a selection closes it; `resetKey`
 // changes close it too. Items: `{ key, label, icon, title, danger?, rule? }`.
-export const MENU_ITEM = 'flex items-center gap-[11px] w-full px-2.5 py-[7px] rounded-lg text-[.83rem] cursor-pointer transition-colors';
+export const MENU_ITEM = 'flex items-center gap-[11px] w-full px-2.5 py-[7px] rounded-lg text-[.83rem] cursor-pointer';
 export const Menu = ({ trigger, title, ariaLabel, heading = null, items, resetKey = null, onSelect }) => {
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [resetKey]);

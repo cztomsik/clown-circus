@@ -104,7 +104,6 @@ details.q-activity > summary::-webkit-details-marker { display: none; }
 
 /* System-prompt disclosure disc: a small circular chevron that rotates 90°
    when the <details> is open. */
-details.q-activity.disc > summary .disc-chevron { transition: transform .15s; }
 details.q-activity.disc[open] > summary .disc-chevron { transform: rotate(90deg); }
 
 /* User bubble (Message.tsx): entrance pop + subtle blue shadow. */
