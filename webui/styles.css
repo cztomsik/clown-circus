@@ -5,7 +5,13 @@
 @source "./";
 
 /* Colour palette — utilities reference var(--color-*); the light block overrides the same tokens. */
+/* Type scale (xs/sm/base are Tailwind defaults; only the two sub-xs steps are
+   defined here — deliberately no --line-height companions, so they set
+   font-size only and inherit line-height like the arbitrary values they
+   replace). */
 @theme {
+  --text-3xs: .625rem; /* 10px — eyebrows, counts */
+  --text-2xs: .6875rem; /* 11px — meta, hints, kbd */
   --color-bg: #1c1c1e;
   --color-panel: #28282a;
   --color-content: #1c1c1e;

@@ -88,7 +88,7 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => pick(c.name)}>
                 <span class="flex-none">/{c.name}</span>
-                <span class="truncate text-[.76rem] text-text3">{c.hint}</span>
+                <span class="truncate text-xs text-text3">{c.hint}</span>
               </button>
             ))}
           </div>
@@ -123,9 +123,9 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
               </IconBtn>
             </>) : null}
             {hint
-              ? <span class="flex-1 text-right text-[11px] text-text3 truncate" title={hint}>{hint}</span>
+              ? <span class="flex-1 text-right text-2xs text-text3 truncate" title={hint}>{hint}</span>
               : <span class="flex-1"></span>}
-            <span class="hidden sm:flex items-center gap-1.5 text-[11px] text-dim select-none">
+            <span class="hidden sm:flex items-center gap-1.5 text-2xs text-dim select-none">
               <Kbd>↵</Kbd> send <Kbd>⇧↵</Kbd> newline
             </span>
             <Action running={running} canSend={canSend} onSend={onSend} onStop={onStop} />

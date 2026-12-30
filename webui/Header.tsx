@@ -33,14 +33,14 @@ export const Header = ({ sideOpen, onSideToggle, view, onAction, onDel, onClose,
                  onClick={onSideToggle}><IcHamburger /></IconBtn>
         <button type="button" disabled={!view} title={view ? 'close session (back to the start screen)' : undefined}
                 aria-label="close session" onClick={onClose}
-                class="text-[.9rem] font-semibold tracking-[-.01em] whitespace-nowrap hidden md:block text-ink enabled:cursor-pointer enabled:hover:opacity-70">Clown-Circus</button>
+                class="text-sm font-semibold tracking-[-.01em] whitespace-nowrap hidden md:block text-ink enabled:cursor-pointer enabled:hover:opacity-70">Clown-Circus</button>
 
         <div class="w-px h-[22px] bg-hairline flex-none"></div>
 
         {view
           ? (<span class="flex flex-1 items-center gap-2 min-w-0">
-            <span title={view.cwd ?? ''} class="flex-1 min-w-0 text-dim text-[.82rem] whitespace-nowrap overflow-hidden text-ellipsis">{sessionTitle(view)}</span>
-            {view.tokens ? <span title="total tokens in the last LLM response" class="hidden sm:block text-text3 text-[.7rem] whitespace-nowrap flex-none">{fmtTokens(view.tokens)} tok</span> : null}
+            <span title={view.cwd ?? ''} class="flex-1 min-w-0 text-dim text-sm whitespace-nowrap overflow-hidden text-ellipsis">{sessionTitle(view)}</span>
+            {view.tokens ? <span title="total tokens in the last LLM response" class="hidden sm:block text-text3 text-2xs whitespace-nowrap flex-none">{fmtTokens(view.tokens)} tok</span> : null}
           </span>)
           : null}
       </div>

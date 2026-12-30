@@ -23,12 +23,12 @@ const SessionItem = ({ s, nested, active, onSelect, showProject = false }) => (
        onClick={() => onSelect(s.id)}>
     {nested ? <span class="absolute top-0 bottom-0 w-px bg-hairline" style={{ left: GUIDE_X }}></span> : null}
     {active ? <span class="absolute left-0 top-0 bottom-0 w-[2px] bg-accent"></span> : null}
-    <span class={`min-w-0 truncate text-[.8rem] ${active ? 'text-ink font-semibold' : 'text-dim'}`}>{sessionTitle(s)}</span>
-    {showProject ? <span class="flex-none max-w-[40%] truncate text-[.7rem] text-text3">{baseName(s.cwd)}</span> : null}
+    <span class={`min-w-0 truncate text-xs ${active ? 'text-ink font-semibold' : 'text-dim'}`}>{sessionTitle(s)}</span>
+    {showProject ? <span class="flex-none max-w-[40%] truncate text-2xs text-text3">{baseName(s.cwd)}</span> : null}
     <span class="ml-auto pl-2 flex-none flex items-center">
       {s.status === 'running'
         ? <StatusDot status="running" size="w-[7px] h-[7px]" title="running" />
-        : <span class={`text-[.68rem] tabular-nums ${s.status === 'error' ? 'text-err' : 'text-text3'}`}>{timeAgoShort(s.last_activity)}</span>}
+        : <span class={`text-3xs tabular-nums ${s.status === 'error' ? 'text-err' : 'text-text3'}`}>{timeAgoShort(s.last_activity)}</span>}
     </span>
   </div>
 );
@@ -38,11 +38,11 @@ const FolderItem = ({ name, cwd, open, status, count, onToggle }) => (
           class="w-full h-[26px] flex items-center gap-1.5 pr-2.5 pl-2 text-left hover:bg-material2 cursor-pointer"
           onClick={onToggle}>
     <span class={`flex-none text-text3 ${open ? '' : '-rotate-90'}`}><IcChevronDown /></span>
-    <span class="truncate text-[.76rem] font-semibold text-dim">{name}</span>
+    <span class="truncate text-xs font-semibold text-dim">{name}</span>
     {!open ? (
       <span class="ml-auto flex items-center gap-1.5 flex-none">
         {status ? <StatusDot status={status} size="w-[6px] h-[6px]" title={status} /> : null}
-        <span class="text-[.68rem] text-text3 tabular-nums">{count}</span>
+        <span class="text-3xs text-text3 tabular-nums">{count}</span>
       </span>
     ) : null}
   </button>
@@ -79,8 +79,8 @@ const SessionList = ({ sessions, current, onSelect, showArchived, grouped, openG
         <Fragment key="archived">
           <div class="h-[26px] flex items-center gap-1.5 pl-2 pr-2.5 text-text3">
             <span class="flex-none"><IcChevronDown /></span>
-            <span class="text-[.76rem] font-semibold">archived</span>
-            <span class="ml-auto text-[.68rem] text-text3 tabular-nums">{archived.length}</span>
+            <span class="text-xs font-semibold">archived</span>
+            <span class="ml-auto text-3xs text-text3 tabular-nums">{archived.length}</span>
           </div>
           {archived.map((s) => <SessionItem key={s.id} s={s} nested active={s.id === current} onSelect={onSelect} showProject={!grouped} />)}
         </Fragment>
@@ -91,7 +91,7 @@ const SessionList = ({ sessions, current, onSelect, showArchived, grouped, openG
 
 const CheckRow = ({ label, on, onToggle }) => (
   <button type="button" title={label} aria-pressed={on} onClick={onToggle}
-          class="w-full h-[26px] flex items-center gap-2.5 px-3.5 text-[.78rem] text-dim hover:bg-material2 hover:text-ink cursor-pointer">
+          class="w-full h-[26px] flex items-center gap-2.5 px-3.5 text-xs text-dim hover:bg-material2 hover:text-ink cursor-pointer">
     <span class={`w-[13px] h-[13px] rounded-[3px] grid place-items-center flex-none ${on ? 'bg-accent text-white' : 'border border-text3 text-transparent'}`}>
       <IcCheckSm />
     </span>
@@ -110,7 +110,7 @@ export const Sidebar = ({ class: cls, current, onNew, onSelect, newCwd, setNewCw
   return (
     <aside class={cls}>
       <div class="flex items-center gap-1.5 pl-3.5 pr-2 pt-3 pb-1">
-        <span class="text-[.66rem] font-bold tracking-[.06em] uppercase text-text3">
+        <span class="text-3xs font-bold tracking-[.06em] uppercase text-text3">
           {grouped ? 'Projects' : 'Sessions'}
         </span>
         <span class="ml-auto flex items-center">
@@ -136,12 +136,12 @@ export const Sidebar = ({ class: cls, current, onNew, onSelect, newCwd, setNewCw
         <CheckRow label="Show archived" on={showArchived} onToggle={onToggleArchived} />
       </div>
       <div class="flex items-center gap-2 px-3.5 py-2 border-t border-hairline">
-        <span class="w-[18px] h-[18px] rounded grid place-items-center text-white text-[.62rem] font-semibold flex-none"
+        <span class="w-[18px] h-[18px] rounded grid place-items-center text-white text-3xs font-semibold flex-none"
               style={{ background: 'linear-gradient(145deg, #ff9f0a, #ff375f)' }}>L</span>
-        <span class="min-w-0 truncate text-[.76rem] text-dim" title={cfg ? `clown home ${cfg.home}` : undefined}>
+        <span class="min-w-0 truncate text-xs text-dim" title={cfg ? `clown home ${cfg.home}` : undefined}>
           {cfg ? `${cfg.host}:${cfg.port}` : 'localhost'}
         </span>
-        <span class="ml-auto flex-none flex items-center gap-2 text-[.68rem] text-text3">
+        <span class="ml-auto flex-none flex items-center gap-2 text-3xs text-text3">
           {errCount ? <span class="flex items-center gap-1 text-err" title={`${errCount} errored session${errCount > 1 ? 's' : ''}`}><IcError />{errCount}</span> : null}
           <span>{sessions.filter((s) => !s.archived).length} sessions</span>
         </span>

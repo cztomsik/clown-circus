@@ -8,7 +8,7 @@ import { invalidate, useQuery } from '@cztomsik/preact-utils';
 
 const EFFORTS = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'XHigh']];
 
-const FIELD = 'w-full text-ink bg-field border border-line rounded-lg py-1.5 px-2.5 text-[.78rem] focus:outline-none focus:border-accent';
+const FIELD = 'w-full text-ink bg-field border border-line rounded-lg py-1.5 px-2.5 text-xs focus:outline-none focus:border-accent';
 const NAME_RE = /^[\w_]+$/;
 
 const RowMenu = ({ anchor, items, onClose }) => {
@@ -61,13 +61,13 @@ const ProviderForm = ({ p, onSave, onCancel }) => {
       <div class="space-y-1.5">
         <input value={name} onInput={(e: any) => setName(e.target.value)} disabled={!!p} required autocomplete="off"
                placeholder="name — letters, digits, underscore" class={`${FIELD} ${p ? 'opacity-50' : ''}`} />
-        <div class="text-[.66rem] text-text3">the name is the provider id — immutable once saved</div>
-        {!nameOk && name ? <div class="text-[.7rem] text-err">name must be letters, digits, underscores</div> : null}
+        <div class="text-3xs text-text3">the name is the provider id — immutable once saved</div>
+        {!nameOk && name ? <div class="text-2xs text-err">name must be letters, digits, underscores</div> : null}
         <input value={baseUrl} onInput={(e: any) => setBaseUrl(e.target.value)} required autocomplete="off"
                placeholder="base_url (e.g. https://openrouter.ai/api)" class={FIELD} />
         <input type="password" value={key} onInput={(e: any) => setKey(e.target.value)} autocomplete="off"
                placeholder={p?.has_key ? '••••••••  (keep current)' : 'api key (optional)'} class={FIELD} />
-        {err ? <div class="text-[.72rem] text-err">{err}</div> : null}
+        {err ? <div class="text-2xs text-err">{err}</div> : null}
         <div class="flex gap-1.5 pt-1">
           <Button type="submit" variant="primary" disabled={busy || !nameOk || !baseUrl}>
             {busy ? <span class="inline-flex"><Spinner class="w-3 h-3" /></span> : p ? 'Save' : 'Add provider'}
@@ -145,14 +145,14 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
       <button type="button" onClick={openModal} title="model" aria-label="model"
               class="inline-flex items-center gap-2 h-9 pl-[11px] pr-[8px] rounded-[7px] border border-line bg-field text-left cursor-pointer hover:bg-card max-w-[240px]">
         <span class="hidden sm:flex flex-col min-w-0">
-          <span class="text-[.78rem] leading-tight truncate text-ink">{label}</span>
-          {meta ? <span class="text-[.66rem] leading-tight text-text3 truncate">{meta}</span> : null}
+          <span class="text-xs leading-tight truncate text-ink">{label}</span>
+          {meta ? <span class="text-3xs leading-tight text-text3 truncate">{meta}</span> : null}
         </span>
         <span class="text-text3 flex-none"><IcChevron /></span>
       </button>
       <Modal open={open} onClose={closeModal} variant="wide">
         <div class="w-[200px] sm:w-[228px] flex-none flex flex-col border-r border-hairline min-h-0">
-          <div class="px-3.5 pt-3.5 pb-2 text-[.62rem] font-bold tracking-[.05em] uppercase text-text3">Providers</div>
+          <div class="px-3.5 pt-3.5 pb-2 text-3xs font-bold tracking-[.05em] uppercase text-text3">Providers</div>
           <div class="flex-1 min-h-0 overflow-y-auto px-2">
             {providers.map((p) => (
               <div key={p.id} class="mb-0.5">
@@ -162,7 +162,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
                           onClick={() => { setForm(null); setConfirmFor(null); if (p.id !== activeBrowse) setBrowse(p.id); }}>
                     <span title={p.has_key ? 'api key set' : 'no api key'}
                           class={`w-[6px] h-[6px] rounded-full flex-none ${p.has_key ? 'bg-ok' : 'bg-text3 opacity-50'}`}></span>
-                    <span class="text-[.83rem] font-medium text-ink truncate">{p.id}</span>
+                    <span class="text-sm font-medium text-ink truncate">{p.id}</span>
                   </button>
                   <IconBtn class="w-[26px] h-[26px] mr-1" title="provider actions"
                            onClick={(e: any) => setMenu(menu?.id === p.id ? null : { id: p.id, el: e.currentTarget })}>
@@ -171,7 +171,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
                 </div>
                 {confirmFor === p.id ? (
                   <div class="mx-0.5 mb-1 rounded-lg border border-err px-2.5 py-2">
-                    <div class="text-[.74rem] text-dim mb-2">Delete <span class="text-ink font-semibold">{p.id}</span>?{deleteWarning(p.id)}</div>
+                    <div class="text-xs text-dim mb-2">Delete <span class="text-ink font-semibold">{p.id}</span>?{deleteWarning(p.id)}</div>
                     <div class="flex gap-1.5">
                       <Button variant="danger" onClick={() => remove(p.id)}>Delete</Button>
                       <Button variant="ghost" class="border border-line" onClick={() => setConfirmFor(null)}>Cancel</Button>
@@ -181,7 +181,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
               </div>
             ))}
           </div>
-          {notice ? <div class="px-3 pb-1 text-[.72rem] text-err">{notice}</div> : null}
+          {notice ? <div class="px-3 pb-1 text-2xs text-err">{notice}</div> : null}
           <div class="flex-none border-t border-hairline p-2">
             <Button variant="ghost" class="w-full" onClick={() => { setForm({ id: null }); setConfirmFor(null); }}>
               <IcPlus /> add provider
@@ -190,17 +190,17 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
         </div>
         <div class="flex-1 min-w-0 flex flex-col min-h-0">
           {form ? (<>
-            <div class="px-4 pt-3.5 pb-2 text-[.62rem] font-bold tracking-[.05em] uppercase text-text3">
+            <div class="px-4 pt-3.5 pb-2 text-3xs font-bold tracking-[.05em] uppercase text-text3">
               {form.id ? `Edit provider — ${form.id}` : 'New provider'}
             </div>
             <ProviderForm p={providers.find((p) => p.id === form.id) ?? null}
                           onSave={(body) => saveForm(body, form.id)} onCancel={() => setForm(null)} />
           </>) : (<>
             <div class="flex items-baseline gap-2 px-3.5 pt-3.5 pb-2">
-              <span class="text-[.62rem] font-bold tracking-[.05em] uppercase text-text3">Models</span>
-              <span class="text-[.7rem] text-text3 font-mono truncate">{activeBrowse ?? ''}</span>
+              <span class="text-3xs font-bold tracking-[.05em] uppercase text-text3">Models</span>
+              <span class="text-2xs text-text3 font-mono truncate">{activeBrowse ?? ''}</span>
               {ids.length
-                ? <span class="ml-auto text-[.7rem] text-text3 tabular-nums">{filter ? `${shown.length}/${ids.length}` : ids.length}</span>
+                ? <span class="ml-auto text-2xs text-text3 tabular-nums">{filter ? `${shown.length}/${ids.length}` : ids.length}</span>
                 : null}
             </div>
             <div class="px-3.5 pb-2">
@@ -210,14 +210,14 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
             <div class="flex-1 min-h-0 overflow-y-auto px-2">
               {models.loading ? <div class="py-3 grid place-items-center"><Spinner /></div>
                 : error ? (
-                  <div class="py-2 px-2.5 text-[.78rem] text-err">
+                  <div class="py-2 px-2.5 text-xs text-err">
                     {error}{' '}
                     <button type="button" class="underline cursor-pointer" onClick={models.refetch}>retry</button>
                   </div>
                 )
                 : shown.length ? shown.map((m) => (
                   <button key={m} type="button" title={m}
-                          class="flex items-center gap-[11px] w-full px-2.5 py-[7px] rounded-lg text-[.83rem] text-left cursor-pointer hover:bg-material2"
+                          class="flex items-center gap-[11px] w-full px-2.5 py-[7px] rounded-lg text-sm text-left cursor-pointer hover:bg-material2"
                           onClick={() => { onChange(`${activeBrowse}:${m}`); setOpen(false); }}>
                     <span class="w-[17px] grid place-items-center flex-none text-accent">
                       {activeBrowse === parts?.provider && m === parts?.model ? <IcCheck /> : null}
@@ -228,14 +228,14 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
                       : null}
                   </button>
                 ))
-                : <div class="py-2 px-2.5 text-[.78rem] text-text3">{ids.length ? 'no models match the filter' : activeBrowse ? 'no models' : 'no providers — add one to pick a model'}</div>}
+                : <div class="py-2 px-2.5 text-xs text-text3">{ids.length ? 'no models match the filter' : activeBrowse ? 'no models' : 'no providers — add one to pick a model'}</div>}
             </div>
             <div class="flex-none border-t border-hairline px-3.5 pt-2.5 pb-3">
-              <div class="text-[.62rem] font-bold tracking-[.05em] uppercase text-text3 mb-1.5">Reasoning effort</div>
+              <div class="text-3xs font-bold tracking-[.05em] uppercase text-text3 mb-1.5">Reasoning effort</div>
               <div class="grid grid-cols-4 gap-1 p-1 rounded-lg bg-field border border-line">
                 {EFFORTS.map(([v, l]) => (
                   <button key={v} type="button" title={`reasoning effort: ${l}`}
-                          class={`h-[26px] rounded-md text-[.74rem] font-medium cursor-pointer ${effort === v ? 'bg-sel text-ink' : 'text-dim hover:text-ink'}`}
+                          class={`h-[26px] rounded-md text-xs font-medium cursor-pointer ${effort === v ? 'bg-sel text-ink' : 'text-dim hover:text-ink'}`}
                           onClick={() => onPickEffort(v)}>{l}</button>
                 ))}
               </div>

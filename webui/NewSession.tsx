@@ -19,7 +19,7 @@ const NewSession = ({ open, onClose, cwd, setCwd, onNew }) => {
       <form class="px-4 pb-4 flex flex-col gap-2.5" onSubmit={submit}>
         <input ref={inputRef} value={cwd} onInput={(e: any) => setCwd(e.target.value)}
                placeholder="/path/to/cwd" required autocomplete="off"
-               class="text-ink bg-field border border-line rounded-lg py-2 px-3 text-[.82rem] focus:outline-none focus:border-accent" />
+               class="text-ink bg-field border border-line rounded-lg py-2 px-3 text-sm focus:outline-none focus:border-accent" />
         <Button type="submit" variant="primary" class="w-full" disabled={busy}>
           {busy ? <Spinner class="w-3.5 h-3.5" /> : <IcPlus />}
           Create

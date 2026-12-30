@@ -23,19 +23,19 @@ const Empty = ({ onSelect }) => {
       <div class="flex-1 flex flex-col items-center justify-center gap-5 px-6 text-center">
         <div class="flex items-center gap-2.5">
           <AppIcon />
-          <span class="text-[1.05rem] font-semibold tracking-[-.01em] text-ink">Clown-Circus</span>
+          <span class="text-base font-semibold tracking-[-.01em] text-ink">Clown-Circus</span>
         </div>
-        {cfg ? <div class="text-[.72rem] font-mono text-text3 truncate max-w-full">{`home: ${cfg.home}`}</div> : null}
+        {cfg ? <div class="text-2xs font-mono text-text3 truncate max-w-full">{`home: ${cfg.home}`}</div> : null}
         {recent.length ? (
           <div class="w-full max-w-sm flex flex-col items-stretch">
-            <div class="text-[.66rem] font-bold tracking-[.04em] uppercase text-text3 mb-1.5 text-left">recent</div>
+            <div class="text-3xs font-bold tracking-[.04em] uppercase text-text3 mb-1.5 text-left">recent</div>
             {recent.map((s) => (
               <div key={s.id} class="px-3 py-2 rounded-lg hover:bg-material2 cursor-pointer flex items-center gap-2.5 text-left"
                    onClick={() => onSelect(s.id)}>
                 <StatusDot status={s.status} />
                 <div class="min-w-0">
-                  <div class="text-[.84rem] text-ink truncate">{sessionTitle(s)}</div>
-                  <div class="text-[.7rem] text-text3 truncate">{s.status} · {timeAgo(s.last_activity)} · {s.message_count} msgs</div>
+                  <div class="text-sm text-ink truncate">{sessionTitle(s)}</div>
+                  <div class="text-2xs text-text3 truncate">{s.status} · {timeAgo(s.last_activity)} · {s.message_count} msgs</div>
                 </div>
               </div>
             ))}

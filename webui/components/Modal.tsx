@@ -31,7 +31,7 @@ export const Modal = ({ open, onClose, title = null, variant = 'default', class:
     <div class="fixed inset-0 z-50 grid place-items-center p-4">
       <div class="absolute inset-0 bg-black/50" onClick={onClose}></div>
       <div class={`menu-card relative rounded-xl border border-line shadow-2xl ${variants[variant]} ${className}`} {...props}>
-        {title ? <div class="text-[.62rem] font-bold tracking-[.05em] uppercase text-text3 px-4 pt-3.5 pb-2">{title}</div> : null}
+        {title ? <div class="text-3xs font-bold tracking-[.05em] uppercase text-text3 px-4 pt-3.5 pb-2">{title}</div> : null}
         {children}
       </div>
     </div>,

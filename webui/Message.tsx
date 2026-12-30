@@ -95,7 +95,7 @@ const ToolPair = ({ tc, result, cwd }) => {
         <Dot />
         <span class="text-dim font-medium whitespace-nowrap group-hover:text-ink/70">{name}</span>
         {arg ? <span class="text-text3 whitespace-nowrap overflow-hidden text-ellipsis font-mono group-hover:text-dim">{arg}</span> : null}
-        {result ? <span class={`${failed ? 'text-err' : 'text-text3'} text-[.72rem] justify-self-end whitespace-nowrap opacity-90 font-mono`}>{firstLine(contentText(result.content), 40)}</span> : null}
+        {result ? <span class={`${failed ? 'text-err' : 'text-text3'} text-2xs justify-self-end whitespace-nowrap opacity-90 font-mono`}>{firstLine(contentText(result.content), 40)}</span> : null}
       </summary>
       <Guide class="space-y-1.5">
         <ToolCall name={name} args={args} raw={raw} cwd={cwd} />
