@@ -43,9 +43,10 @@ persists in a local SQLite file, so state survives restarts.
 
 ## Source Structure
 
-Flat: one file per concern, no per-feature subdirectories. The one exception is
+Flat: one file per concern, no per-feature subdirectories. The exceptions are
 `webui/preact-utils/` — a self-contained, framework-glue library rather than a
-feature directory.
+feature directory — and `webui/components/`, where each component gets its own
+file, re-exported through `index.ts`.
 
 | File | Purpose |
 |------|---------|
@@ -72,7 +73,7 @@ feature directory.
 | `webui/app.tsx` | Root component (bundle entry): model-ref state, per-session composer drafts, and the cross-cutting orchestration (select/send/actions) |
 | `webui/hooks.ts` | App-specific hooks: `useSessionView` (the detail snapshot + its SSE subscription), `useAttachments` (composer images) — a provider's model list needs no hook, it is one `useQuery(api.providers.models, [id])` |
 | `webui/preact-utils/` | The shared UI-state layer, imported as `@cztomsik/preact-utils` through a tsconfig `paths` alias (not `node_modules`) until it moves to its own repo: `useQuery` (cached fetch, shared per query key), `useFlash`, `useTheme`, `useLocalStorage`, `useMediaQuery` |
-| `webui/primitives.tsx` | Mini UI kit: `IconBtn`, `PrimaryBtn`, `StatusDot`, `Spinner`, `Switch`, `Modal`, `Menu` |
+| `webui/components/` | Mini UI kit — UI components, one per file, re-exported through `index.ts`: `Modal` (portaled, controlled card over a dimmed backdrop), `Button` (`IconBtn`, `PrimaryBtn`), `StatusDot`, `Spinner`, `Kbd`, `Menu` |
 | `webui/icons.tsx` | Lucide-backed icon adapters (fixed size/stroke, inherit `currentColor`) + the bespoke `AppIcon` brand mark and `IcCollapseAll` |
 | `webui/Header.tsx` | Unified top bar: sidebar toggle, status + token readout, model picker (incl. provider management), theme toggle, `×` close, `⋮` actions menu |
 | `webui/Sidebar.tsx` | Project-grouped session list (subscribes to the shared `/sessions` query) + Sessions/Projects header with the `+` that opens the new-session modal + "show archived" toggle |

@@ -1,7 +1,7 @@
 import { extractTodos, sessionTitle, timeAgo } from './util';
 import { Messages } from './Message';
 import { InputBar } from './InputBar';
-import { StatusDot, Kbd } from './primitives';
+import { StatusDot, Kbd } from './components';
 import { AppIcon } from './icons';
 import { api } from './api';
 import { useQuery, useFlash } from '@cztomsik/preact-utils';

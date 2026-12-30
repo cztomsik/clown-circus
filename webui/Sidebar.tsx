@@ -1,7 +1,7 @@
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { baseName, sessionTitle, timeAgo, timeAgoShort } from './util';
-import { IconBtn, StatusDot } from './primitives';
+import { IconBtn, StatusDot } from './components';
 import { IcChevronDown, IcCheckSm, IcCollapseAll, IcError, IcPlus } from './icons';
 import { NewSession } from './NewSession';
 import { api } from './api';

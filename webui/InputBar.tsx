@@ -1,5 +1,5 @@
 import { useRef, useLayoutEffect, useState, useEffect } from 'preact/hooks';
-import { IconBtn, Kbd, MENU_ITEM } from './primitives';
+import { IconBtn, Kbd, MENU_ITEM } from './components';
 import { IcSend, IcStop, IcAttach } from './icons';
 import { SLASH_COMMANDS } from './util';
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
-import { Modal, IconBtn, Spinner, MENU_ITEM } from './primitives';
+import { Button, IconBtn, Modal, Spinner, MENU_ITEM } from './components';
 import { api, NO_MODELS } from './api';
 import { IcCheck, IcChevron, IcDots, IcEye, IcPencil, IcPlus, IcTrash } from './icons';
 import { parseModelRef } from './util';
@@ -10,7 +10,6 @@ import { invalidate, useQuery } from '@cztomsik/preact-utils';
 const EFFORTS = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'XHigh']];
 
 const FIELD = 'w-full text-ink bg-field border border-line rounded-lg py-1.5 px-2.5 text-[.78rem] focus:outline-none focus:border-accent';
-const BTN = 'h-[26px] px-2.5 rounded-md text-[.74rem] font-medium cursor-pointer border';
 // Mirrors server/providers.ts — id must be path- and split-safe.
 const NAME_RE = /^[\w_]+$/;
 
@@ -79,10 +78,10 @@ const ProviderForm = ({ p, onSave, onCancel }) => {
                placeholder={p?.has_key ? '••••••••  (keep current)' : 'api key (optional)'} class={FIELD} />
         {err ? <div class="text-[.72rem] text-err">{err}</div> : null}
         <div class="flex gap-1.5 pt-1">
-          <button type="submit" disabled={busy || !nameOk || !baseUrl} class={`${BTN} grad-accent text-white border-transparent disabled:opacity-50`}>
+          <Button type="submit" variant="primary" disabled={busy || !nameOk || !baseUrl}>
             {busy ? <span class="inline-flex"><Spinner class="w-3 h-3" /></span> : p ? 'Save' : 'Add provider'}
-          </button>
-          <button type="button" onClick={onCancel} class={`${BTN} text-dim border-line hover:text-ink`}>Cancel</button>
+          </Button>
+          <Button variant="ghost" class="border border-line" onClick={onCancel}>Cancel</Button>
         </div>
       </div>
     </form>
@@ -186,8 +185,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
         </span>
         <span class="text-text3 flex-none"><IcChevron /></span>
       </button>
-      <Modal open={open} onClose={closeModal}
-             class="menu-card relative flex w-[min(720px,calc(100vw-2rem))] h-[min(540px,calc(100vh-4rem))] rounded-xl border border-line shadow-2xl overflow-hidden">
+      <Modal open={open} onClose={closeModal} variant="wide">
         {/* Left pane: provider rows. Selecting browses its models; the ⋮ menu
             acts on it; delete confirms inline (no confirm() dialogs). */}
         <div class="w-[200px] sm:w-[228px] flex-none flex flex-col border-r border-hairline min-h-0">
@@ -212,8 +210,8 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
                   <div class="mx-0.5 mb-1 rounded-lg border border-err px-2.5 py-2">
                     <div class="text-[.74rem] text-dim mb-2">Delete <span class="text-ink font-semibold">{p.id}</span>?{deleteWarning(p.id)}</div>
                     <div class="flex gap-1.5">
-                      <button type="button" onClick={() => remove(p.id)} class={`${BTN} bg-err text-white border-transparent hover:brightness-105`}>Delete</button>
-                      <button type="button" onClick={() => setConfirmFor(null)} class={`${BTN} text-dim border-line hover:text-ink`}>Cancel</button>
+                      <Button variant="danger" onClick={() => remove(p.id)}>Delete</Button>
+                      <Button variant="ghost" class="border border-line" onClick={() => setConfirmFor(null)}>Cancel</Button>
                     </div>
                   </div>
                 ) : null}
@@ -222,10 +220,9 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
           </div>
           {notice ? <div class="px-3 pb-1 text-[.72rem] text-err">{notice}</div> : null}
           <div class="flex-none border-t border-hairline p-2">
-            <button type="button" onClick={() => { setForm({ id: null }); setConfirmFor(null); }}
-                    class="flex items-center gap-1.5 w-full px-2.5 py-2 rounded-lg text-[.78rem] text-dim cursor-pointer hover:bg-material2 hover:text-ink">
+            <Button variant="ghost" class="w-full" onClick={() => { setForm({ id: null }); setConfirmFor(null); }}>
               <IcPlus /> add provider
-            </button>
+            </Button>
           </div>
         </div>
         {/* Right pane: the add/edit form, or models + effort. */}

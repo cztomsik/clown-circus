@@ -1,4 +1,4 @@
-import { IconBtn, Menu, StatusDot } from './primitives';
+import { IconBtn, Menu, StatusDot } from './components';
 import { ModelSelect } from './ModelSelect';
 import { fmtTokens, sessionTitle, vscodeUri } from './util';
 import { IcHamburger, IcDots, IcSun, IcMoon, IcCode, IcArchive, IcTrash, IcX } from './icons';

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'preact/hooks';
-import { Spinner } from './primitives';
+import { Spinner } from './components';
 import { todoSummary } from './util';
 
 // Elapsed-run clock, started when `running` flips true. Recomputed from
