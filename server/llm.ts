@@ -1,11 +1,4 @@
-// Thin OpenAI-compatible chat client: `${base_url}/v1/...`, optional Bearer key.
-// Built on node:http(s), not fetch: undici bakes in 300s headers/body timeouts
-// that options can't override, and turning them off means patching the global
-// dispatcher's internals — fragile across Node upgrades. node:http has no such
-// defaults, so only our own timeoutMs (-> LlmError 'timeout') or a user stop
-// (-> 'aborted') can end a request, and they apply for the whole response,
-// body included.
-
+// node:http, not fetch: undici's baked-in timeouts can't be disabled per-request.
 import http from 'node:http';
 import https from 'node:https';
 import { providers } from './providers.ts';
@@ -25,11 +18,6 @@ const headers = (apiKey) => {
   return h;
 };
 
-// One JSON request to a provider endpoint. Resolves with { status, text };
-// rejects with LlmError — 'timeout'/'aborted' if the deadline or stop fires
-// first (they win over any concurrent socket error), 'unavailable' otherwise.
-// `agent: false`: a fresh socket per request, so no pooled connections linger
-// between runs or keep the process alive on shutdown.
 const llmRequest = (method: string, url: string, { headers = {}, body = undefined, timeoutMs, signal = undefined }: { headers?: Record<string, string>; body?: string; timeoutMs: number; signal?: AbortSignal }) =>
   new Promise<{ status: number; text: string }>((resolve, reject) => {
     let u: URL;
@@ -48,9 +36,7 @@ const llmRequest = (method: string, url: string, { headers = {}, body = undefine
       signal?.removeEventListener('abort', onStop);
       fn();
     };
-    // node:http defaults to `Transfer-Encoding: chunked` when no content-length
-    // is set — fetch/undici always sent one, and naive provider servers (ds4)
-    // can't parse chunked bodies. Set it explicitly.
+    // Explicit content-length: node:http would default to chunked, which naive providers can't parse.
     const hdrs = body ? { ...headers, 'content-length': Buffer.byteLength(body) } : headers;
     const req = (u.protocol === 'https:' ? https : http).request(u, { method, headers: hdrs, agent: false }, (res) => {
       resStarted = true;
@@ -64,15 +50,11 @@ const llmRequest = (method: string, url: string, { headers = {}, body = undefine
     const timer = setTimeout(onTimeout, timeoutMs);
     signal?.addEventListener('abort', onStop, { once: true });
     req.on('error', (err) => settle(() => reject(new LlmError(aborted ?? 'unavailable', aborted ?? (resStarted ? 'connection dropped mid-response' : (err?.message ?? String(err)))))));
-    // Fallback in case a drop/destroy settles with no 'error' at all.
     req.on('close', () => settle(() => reject(new LlmError(aborted ?? 'unavailable', aborted ?? (resStarted ? 'connection dropped mid-response' : 'connection closed')))));
     if (body) req.write(body);
     req.end();
   });
 
-// The session's model ref `<provider>:<model>` → { provider, model }.
-// Splits on the FIRST colon — provider ids can't contain ':', model part may.
-// A bad or dangling ref throws a plain Error the run surfaces as last_error.
 const resolveRef = (ref: string) => {
   if (!ref) throw new Error('no model pinned — pick one in the model picker');
   const sep = ref.indexOf(':');
@@ -84,16 +66,13 @@ const resolveRef = (ref: string) => {
   return { provider, model: ref.slice(sep + 1) };
 };
 
-// One chat completion. Stateless over a provider row — endpoint + key are
-// looked up per call, so provider edits take effect on the next request.
 export const createCompletion = async ({ model, messages, tools, maxCompletionTokens, timeoutMs, signal, reasoningEffort }) => {
   if (signal?.aborted) throw new LlmError('aborted');
   const { provider, model: modelId } = resolveRef(model);
 
-  // Strip `id` (the rowid, the `remove` SSE event's filter key) — not part of the OpenAI shape.
   const body: Record<string, any> = {
     model: modelId,
-    messages: messages.map(({ id, ...m }) => m),
+    messages: messages.map(({ id, ...m }) => m), // strip rowids — not part of the OpenAI shape
     max_completion_tokens: maxCompletionTokens,
   };
   if (tools?.length) body.tools = tools;

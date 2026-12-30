@@ -18,26 +18,17 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
   app.disable('x-powered-by');
-  // The web UI assets are rebuilt without a content hash, so a cached copy can
-  // be stale after a rebuild: never let the browser hold onto them.
+
   app.use((req, res, next) => {
     if (req.path === '/' || req.path.startsWith('/vendor/')) res.setHeader('Cache-Control', 'no-cache');
     next();
   });
-  // The web UI assets are pre-built into webui/vendor/ by `npm run build`; the API works without them, but the UI shell would 404.
-  for (const f of ['bundle.js', 'tailwind.css']) {
-    if (!existsSync(join(WEBUI_DIR, 'vendor', f))) logWarn(`app: webui/vendor/${f} missing — run 'npm run build'`);
-  }
   app.use(express.static(WEBUI_DIR));
 
-  // A write after the client is gone throws ERR_STREAM_WRITE_AFTER_END; in an
-  // emitter listener / interval callback that throw is uncaught and crashes the
-  // process, so guard every write.
   const sseWrite = (res: Response, str: string) => { if (res.writable && !res.writableEnded) res.write(str); };
   const sseFrame = (res: Response, rec) =>
     sseWrite(res, `id: ${rec.seq}\nevent: ${rec.event}\ndata: ${JSON.stringify(rec.data)}\n\n`);
 
-  // --- 7.1 Server / providers ------------------------------------------------
   app.get('/health', (req, res) => res.json({ ok: true, sessions: manager.sessions.size }));
 
   app.get('/config', (req, res) =>
@@ -48,27 +39,21 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
       port: config.port,
     }));
 
-  // LLM providers (OpenAI-compatible endpoints); keys are write-only — see providers.ts.
   app.get('/providers', (req, res) => res.json({ data: providers.list() }));
 
   app.post('/providers', (req, res) => res.status(201).json(providers.create(req.body ?? {})));
 
-  // One provider's model list (the endpoint's /v1/models).
   app.get('/providers/:id/models', async (req, res) => {
     res.json({ data: await listModels(providers.get(req.params.id)) });
   });
 
   app.put('/providers/:id', (req, res) => res.json(providers.update(req.params.id, req.body ?? {})));
 
-  // A plain delete: sessions keep their model refs, which stop resolving until re-picked.
   app.delete('/providers/:id', (req, res) => {
     providers.remove(req.params.id);
     res.status(204).end();
   });
 
-  // --- 7.2 Sessions ---------------------------------------------------------
-  // Every run-starting request (create, send) must pin model + reasoning_effort;
-  // resolveRef 400s a malformed ref and 404s an unknown provider, before the busy check.
   const requireModelEffort = (body) => {
     const model = body?.model;
     if (typeof model !== 'string' || model === '') throw new HttpError(400, 'bad_request', 'model is required');
@@ -78,7 +63,6 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
     return { model, effort };
   };
 
-  // Archived included — archiving is a UI grouping concern, so the client filters.
   app.get('/sessions', (req, res) => {
     res.json(manager.list());
   });
@@ -113,7 +97,6 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
     res.status(204).end();
   });
 
-  // --- 7.3 Messages ---------------------------------------------------------
   app.post('/sessions/:id/messages', (req, res) => {
     const s = manager.require(req.params.id);
     const message = req.body?.message;
@@ -127,7 +110,6 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
     res.status(202).json({ id: s.row.id, status: 'running' });
   });
 
-  // --- 7.4 Controls ---------------------------------------------------------
   const started = (s: Session) => ({ id: s.row.id, status: 'running' });
   const done = (s: Session) => ({ id: s.row.id, status: s.row.status });
 
@@ -186,7 +168,6 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
     res.status(202).json(started(s));
   });
 
-  // Archive / unarchive: a metadata-only flag (allowed while running); /sessions always lists archived — the UI filters.
   app.post('/sessions/:id/archive', (req, res) => {
     const s = manager.require(req.params.id);
     s.setArchived(true);
@@ -199,24 +180,16 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
     res.json({ id: s.row.id, archived: false });
   });
 
-  // Fork: a new session with the source's cwd/model + a deep transcript copy (allowed while running).
   app.post('/sessions/:id/fork', (req, res) => {
     const s = manager.fork(req.params.id);
     res.status(201).json(s.detail());
   });
 
-  // --- 7.5 Events (SSE) -----------------------------------------------------
   app.get('/sessions/:id/events', (req, res) => {
     const s = manager.require(req.params.id);
 
-    // The resume rule, decided BEFORE the stream opens: a fresh connection
-    // (no since) streams live-only — the client loads full state from
-    // `GET /sessions/:id` and resumes at its `event_seq`; `since` at/past the
-    // current seq is live-only; if the ring still covers `since + 1`, the
-    // missed events replay; anything older is a gap the stream can't heal —
-    // 410, and the client takes a new snapshot (no in-band history frame: a
-    // live client can't desync, so rejection only ever happens on resume).
     const hub = s.hub;
+    // Resume rule: no `since` = live only (client loads a snapshot first); ring covering since+1 replays, older = 410.
     let recs = [];
     const sinceRaw = req.query.since ?? req.headers['last-event-id'];
     if (sinceRaw !== undefined && sinceRaw !== '') {
@@ -232,8 +205,6 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
       connection: 'keep-alive',
       'x-accel-buffering': 'no',
     });
-    // Flush the headers at once — without a body write they'd wait for the
-    // first event or heartbeat, delaying the browser's stream "open".
     res.flushHeaders();
     if (req.query.ping === 'true' || req.query.ping === '1') sseFrame(res, { seq: hub.seq, event: 'pong', data: {} });
     for (const rec of recs) sseFrame(res, rec);
@@ -252,7 +223,6 @@ export const buildApp = ({ manager }: { manager: SessionManager }) => {
     });
   });
 
-  // --- 404 + error handling -------------------------------------------------
   app.use((req, res) => res.status(404).json({ error: { code: 'not_found', message: 'not found' } }));
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(err);

@@ -1,19 +1,10 @@
-/* The single source of ALL web-UI styles. Built by `npm run build`
-   (@tailwindcss/cli) into webui/vendor/tailwind.css (served at
-   /vendor/tailwind.css, linked from index.html) — rerun it after editing
-   anything under webui/. The CLI scans *source files* for class candidates
-   (not the live DOM), so utilities used only by conditionally rendered
-   elements are always emitted — no runtime JIT guessing. */
+/* All web-UI styles. Built by `npm run build` into webui/vendor/tailwind.css — rerun after editing webui/. */
 @import "tailwindcss";
 
 /* Candidate scan scope: this directory only (the web UI sources). */
 @source "./";
 
-/* Colour palette. Every utility references var(--color-*), so the light
-   block below recolours the whole UI by overriding the same tokens.
-   --color-code / --color-material / --color-accent2 are referenced only
-   from plain CSS (Markdown prose, .material, .grad-accent) — safe in
-   @theme here because the Node build emits every @theme var. */
+/* Colour palette — utilities reference var(--color-*); the light block overrides the same tokens. */
 @theme {
   --color-bg: #1c1c1e;
   --color-panel: #28282a;

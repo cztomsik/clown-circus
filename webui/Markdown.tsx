@@ -1,8 +1,6 @@
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
-// Agent output is untrusted: everything marked emits goes through DOMPurify;
-// links open in a new tab (noopener), javascript: URLs are dropped.
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'A') {
     node.setAttribute('target', '_blank');
@@ -13,8 +11,6 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   }
 });
 
-// `.md` prose typography on the shared --color-* tokens (styles.css @theme),
-// body sans (only code mono); injected once at module load, shared by all instances.
 const MD_CSS = `
 .md { line-height: 1.55; word-break: break-word; }
 .md > :first-child { margin-top: 0; }
@@ -31,8 +27,7 @@ const MD_CSS = `
 .md li > ol { margin: .15em 0; list-style: lower-alpha; }
 .md blockquote { margin: 0 0 .5em; border-left: 2px solid var(--color-line); padding-left: .8em; color: var(--color-dim); }
 .md a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
-/* Inline code: plain mono, no pill/bubble — muted blue, distinct from
-   links (accent) but calm against the body ink. */
+/* Inline code: plain mono, muted blue (links are accent). */
 .md code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: .9em; color: var(--color-code);
@@ -42,14 +37,10 @@ const MD_CSS = `
   padding: .6em .75em; margin: 0 0 .5em; overflow-x: auto;
 }
 .md pre code { background: none; border: 0; padding: 0; font-size: .85em; }
-/* Tables sit in a .table-wrap for horizontal scroll on narrow screens; the
-   table stays a real width:100% table so its columns share the width (the
-   old display:block crush killed table layout). */
+/* Tables stay real width:100% tables (display:block killed the layout) in a scrolling wrap. */
 .md .table-wrap { margin: 0 0 .5em; overflow-x: auto; }
 .md table { border-collapse: collapse; width: 100%; }
-/* Cells use normal word breaking — the .md break-word otherwise lets table
-   layout shrink short columns to ~2 chars. Long unbreakable tokens fall back
-   to the wrapper's scroll. */
+/* Cells: normal breaking — .md break-word shrinks short columns to ~2 chars. */
 .md th, .md td { border: 1px solid var(--color-line); padding: .3em .6em; text-align: left; vertical-align: top; word-break: normal; overflow-wrap: normal; }
 .md th { background: var(--color-panel); font-weight: 600; }
 .md hr { border: 0; border-top: 1px solid var(--color-line); margin: .8em 0; }
@@ -64,11 +55,8 @@ if (!document.getElementById('md-css')) {
   document.head.appendChild(el);
 }
 
-// Chat feel: single newlines → <br>, GFM for tables + strikethrough.
-// `async: false` selects the sync overload that returns a plain string.
 const md = (text: string) => marked.parse(text, { gfm: true, breaks: true, async: false });
 
-// One parse per text change; tables are wrapped in a scroll container so wide ones scroll while staying real tables.
 const render = (text: string) =>
   DOMPurify.sanitize(md(text)).replace(
     /<table[\s\S]*?<\/table>/g,

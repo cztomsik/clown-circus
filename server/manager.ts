@@ -4,11 +4,6 @@ import { HttpError } from './errors.ts';
 import { db } from './db.ts';
 import { Dispatcher } from './dispatcher.ts';
 
-// SessionManager: the multi-session registry. Loads every session from the DB
-// at startup (in-flight status -> idle), owns create/list/get/delete; the
-// in-memory map is the hot state, the DB the record. Every Session gets a
-// fresh Dispatcher (its own SSE hub); sessions are read back from the DB
-// here, all writes go through the dispatcher.
 export class SessionManager {
   sessions: Map<string, Session>;
   constructor() {
@@ -24,11 +19,8 @@ export class SessionManager {
     }
     for (const row of db.allSessions()) {
       const s = new Session({ row: { ...row, archived: !!row.archived }, transcript: bySession.get(row.id) ?? [], dispatcher: new Dispatcher() });
-      // An in-flight loop can't survive a restart: running/stopped -> idle.
-      // The rewrite is not activity, and no client is listening yet.
       if (row.status === 'running' || row.status === 'stopped')
         s.patchRow({ status: 'idle' }, { touch: false, quiet: true });
-      // A crash mid-tool-batch leaves a dangling tool_call tail — settle() strips it.
       s.settle({ touch: false, quiet: true });
       this.sessions.set(s.row.id, s);
     }
@@ -55,10 +47,6 @@ export class SessionManager {
     return s;
   }
 
-  // Fork: a new session with the source's row fields (cwd, model, … — a fork
-  // continues the same conversation), fresh id/timestamps, idle, and a deep
-  // copy of the transcript. Allowed while the source is running — settle()
-  // fixes a mid-turn copy.
   fork(id: string) {
     const src = this.require(id);
 

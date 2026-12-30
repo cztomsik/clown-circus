@@ -4,8 +4,6 @@ import { fmtTokens, sessionTitle, vscodeUri } from './util';
 import { IcHamburger, IcDots, IcSun, IcMoon, IcCode, IcArchive, IcTrash, IcX } from './icons';
 import { useTheme } from '@cztomsik/preact-utils';
 
-// The ⋮ dropdown: session-level actions only — conversation manipulation
-// (retry, undo, clear, …) is composer-only as slash commands.
 const menuItems = (view) => view ? [
   { key: 'open-vscode', label: 'Open in VS Code', icon: IcCode, title: 'open the session working directory in VS Code (vscode:// URI)' },
   { key: view.archived ? 'unarchive' : 'archive',
@@ -30,11 +28,6 @@ export const Header = ({ sideOpen, onSideToggle, view, onAction, onDel, onClose,
 
   return (
     <header class="material relative z-30 flex items-center gap-2.5 px-3.5 h-[50px] border-b border-hairline flex-none">
-      {/* Left: hamburger + brand (desktop only — hidden below the md
-          breakpoint to leave the narrow header room for the title) + session.
-          The left side takes the remaining width so the title truncates
-          (flex-1) instead of collapsing to nothing when the right-hand
-          controls crowd it out on narrow screens. */}
       <div class="flex flex-1 items-center gap-2.5 min-w-0">
         <IconBtn title="toggle sidebar" aria-label="toggle sidebar" aria-pressed={sideOpen}
                  onClick={onSideToggle}><IcHamburger /></IconBtn>
@@ -52,20 +45,15 @@ export const Header = ({ sideOpen, onSideToggle, view, onAction, onDel, onClose,
           : null}
       </div>
 
-      {/* Right: model picker (incl. provider management) + ⋮ + theme */}
       <div class="flex items-center gap-[7px] flex-none">
-        {/* Model picker (model ref + provider cards with test/edit/delete +
-            model list + reasoning effort — one modal, one header button) */}
         <ModelSelect value={value} effort={effort}
                      onChange={onChange} onPickEffort={onEffortChange} />
 
-        {/* Session actions (⋮) — only when a session is open */}
         {view ? (
           <Menu trigger={<IcDots />} title="session actions" ariaLabel="session actions"
                 heading="Session" items={menuItems(view)} resetKey={view.id} onSelect={run} />
         ) : null}
 
-        {/* Theme toggle */}
         <IconBtn title={theme === 'dark' ? 'switch to the light theme' : 'switch to the dark theme'} aria-label="toggle theme"
                  onClick={toggleTheme}>
           {theme === 'dark' ? <IcSun /> : <IcMoon />}

@@ -4,7 +4,6 @@ import { HttpError } from './errors.ts';
 import type { Dispatcher } from './dispatcher.ts';
 import type { Change } from './changes.ts';
 
-// trim() replaces tool results longer than this with a marker.
 const TOOL_RESULT_KEEP_BYTES = 1024;
 
 const textOf = (content) => {
@@ -14,8 +13,6 @@ const textOf = (content) => {
   return '';
 };
 
-// Exclusive boundary of the first N turns: the (N+1)-th assistant message, or
-// messages.length when there are fewer — cutting on a turn seam never orphans a trimmed turn's tool results.
 const turnBoundary = (messages, n) => {
   let seen = 0;
   for (let i = 0; i < messages.length; i++) {
@@ -24,7 +21,6 @@ const turnBoundary = (messages, n) => {
   return messages.length;
 };
 
-// Number of turns = number of assistant messages.
 const countTurns = (messages) =>
   messages.reduce((a, m) => a + (m.role === 'assistant' ? 1 : 0), 0);
 
@@ -35,10 +31,6 @@ const makeTitle = (content) => {
   return t.length > TITLE_MAX ? t.slice(0, TITLE_MAX - 1).trimEnd() + '…' : t;
 };
 
-// A session: persisted `row`, the transcript (system prompt in memory at [0] +
-// stored messages), the in-flight `Loop` on `loop` (owns the running guard +
-// abort), and the Dispatcher — the only path state changes take to the DB
-// and to SSE. This class computes changes; it never touches either directly.
 export class Session {
   row: any; // persisted state, in `sessions` row shape (see db.ts)
   messages: any[];
@@ -48,12 +40,10 @@ export class Session {
   dispatcher: Dispatcher;
 
   constructor({ row, transcript = [], dispatcher }) {
-    // Callers pass a fresh row (create/_load/fork); the session owns + mutates it.
     this.row = row;
     this.messages = [
       { role: 'system', content: buildSystemPrompt(this.row.cwd) },
       ...transcript.map((r) => {
-        // Rowid is authoritative: re-embed on load (legacy/fork rows may carry a stale id).
         const m = JSON.parse(r.data);
         m.id = r.id;
         return m;
@@ -66,55 +56,38 @@ export class Session {
     this.dispatcher = dispatcher;
   }
 
-  // Single-flight run flag: the in-flight Loop's `running` (no loop → idle).
   get running() {
     return this.loop?.running ?? false;
   }
-
-  // --- Views ---------------------------------------------------------------
 
   meta() {
     return { ...this.row, message_count: this.messages.length };
   }
 
-  // The session's SSE source (the dispatcher's hub) — the stream endpoint
-  // attaches here; reading it is the one permitted direct touch.
   get hub() {
     return this.dispatcher.hub;
   }
 
   detail() {
-    // Single-threaded, so state + seq is an atomic snapshot; `event_seq` is the
-    // position from which the client's live SSE stream begins (it also rides
-    // along in create/fork responses, where the client ignores it).
     return { ...this.meta(), messages: this.messages, event_seq: this.hub.seq };
   }
-
-  // --- Dispatch ------------------------------------------------------------
 
   dispatch(change: Change) {
     this.dispatcher.dispatch(this, change);
   }
 
-  // Insert this session's row (create only). `initialize` because the
-  // Session object already exists in memory; this makes it durable.
   initialize() {
     this.dispatch({ kind: 'session.created', quiet: true });
   }
 
-  // Patch the row — the one way row fields change. Emits `status` only when
-  // the status actually moves; `touch: false` keeps the stored last_activity.
   patchRow(patch, opts: { touch?: boolean; quiet?: boolean } = {}) {
     this.dispatch({ kind: 'row.patched', patch, ...opts });
   }
 
-  // Append a message: durable + visible before the caller advances.
   append(msg, rowPatch?: any) {
     this.dispatch({ kind: 'message.appended', message: msg, rowPatch });
   }
 
-  // Remove messages[start..end) — the single removal path; `start` is clamped
-  // at 1 so the system prompt (index 0) survives. Returns the removed rowids.
   removeRange(start, end, opts: { touch?: boolean; quiet?: boolean } = {}) {
     start = Math.max(start, 1);
     end = Math.min(end, this.messages.length);
@@ -123,8 +96,6 @@ export class Session {
     return ids;
   }
 
-  // Index of the first message of the trailing run (assistant/tool messages
-  // back to the last user message); the system prompt (index 0) survives.
   trailingRunStart() {
     let start = this.messages.length;
     while (start > 1 && (this.messages[start - 1].role === 'assistant'
@@ -132,7 +103,6 @@ export class Session {
     return start;
   }
 
-  // Strip the trailing run (assistant/tool messages back to the last user message).
   popTrailing() {
     return this.removeRange(this.trailingRunStart(), this.messages.length);
   }
@@ -141,8 +111,6 @@ export class Session {
     return this.removeRange(i, this.messages.length);
   }
 
-  // Import deep copies of `msgs` (a forked transcript is independent of the
-  // source's objects); the row + messages land in one transaction.
   importTranscript(msgs) {
     const copies = msgs.map((m) => {
       const copy = JSON.parse(JSON.stringify(m)); // round-trip = deep copy
@@ -152,14 +120,10 @@ export class Session {
     this.dispatch({ kind: 'transcript.imported', messages: copies, quiet: true });
   }
 
-  // --- Lifecycle ------------------------------------------------------------
-
   assertIdle() {
     if (this.running || this.compacting) throw new HttpError(409, 'session_busy', 'session is busy; stop it first');
   }
 
-  // Clear last_error (it described the removed tail) and settle to idle —
-  // unless a stop is in flight, where the loop's wind-down is authoritative.
   settleIdle() {
     this.patchRow({ last_error: null, ...(this.running ? {} : { status: 'idle' }) });
   }
@@ -172,13 +136,8 @@ export class Session {
 
   destroy() {
     if (this.loop) this.loop.controller.abort('stop');
-    // One change: row deleted (messages cascade), `status: stopped` + `end`
-    // published, and the session marked destroyed — a wind-down loop's
-    // later dispatches are swallowed by the dispatcher.
     this.dispatch({ kind: 'session.destroyed' });
   }
-
-  // --- Run outcomes (Loop's verbs) ------------------------------------------
 
   begin() {
     this.patchRow({ last_error: null, status: 'running' });
@@ -192,15 +151,10 @@ export class Session {
     this.dispatch({ kind: 'run.failed', error });
   }
 
-  // --- Operations -----------------------------------------------------------
-
   appendUser(text, rowPatch?: any) {
     this.append({ role: 'user', content: text }, rowPatch);
   }
 
-  // Append a user message and start the loop (fire-and-forget; 202). One
-  // dispatch carries the message + the row fields it implies — the title is
-  // set here (not appendUser) so compact's prompts can't claim it.
   send(text, model, reasoningEffort) {
     this.assertIdle();
     this.appendUser(text, {
@@ -211,7 +165,6 @@ export class Session {
     void this.run();
   }
 
-  // Drive the loop; the live Loop is held on `loop` for the run's duration (null when idle).
   async run() {
     this.loop = new Loop(this);
     await this.loop.run();
@@ -224,8 +177,6 @@ export class Session {
     void this.run();
   }
 
-  // Truncate to just before the LAST assistant message, then re-run — unlike
-  // retry() (back to the last user message), this also strips a poisoned mid-turn assistant.
   retryTurn() {
     this.assertIdle();
     const i = this.messages.findLastIndex((m) => m.role === 'assistant');
@@ -234,9 +185,7 @@ export class Session {
     void this.run();
   }
 
-  // Roll a mid-turn transcript back to a valid boundary: a trailing assistant
-  // message with unanswered tool_calls is stripped with its partial results (a
-  // dangling tool_call 400s the LLM). The fix for mid-batch stops, crash restarts, and fork copies. Completed transcripts are untouched.
+  // Strip a trailing assistant with unanswered tool_calls — a dangling tool_call 400s the LLM.
   settle(opts: { touch?: boolean; quiet?: boolean } = {}) {
     let i = this.messages.length - 1;
     while (i >= 0 && this.messages[i].role === 'tool') i--;
@@ -253,8 +202,6 @@ export class Session {
 
   undo() {
     this.stop();
-    // One removal for the trailing run + the last user message that fed it,
-    // so the client gets a single `remove` for the whole undo.
     let start = this.trailingRunStart();
     let undone = '';
     if (start > 1 && this.messages[start - 1].role === 'user') {
@@ -266,8 +213,6 @@ export class Session {
     return undone;
   }
 
-  // Strip the last tool-calling turn (assistant tool_calls + its results) WITHOUT
-  // re-running — the editing sibling of retryTurn(); repeated calls walk back one turn at a time.
   undoTurn() {
     this.stop();
     const i = this.messages.findLastIndex((m) => m.role === 'assistant' && m.tool_calls?.length);
@@ -280,8 +225,6 @@ export class Session {
 
   clear() {
     this.stop();
-    // Wholesale rewrite in one change: stored messages deleted, system prompt
-    // re-derived, title dropped, settled — the client gets `refresh`, not `remove`.
     this.dispatch({
       kind: 'transcript.replaced',
       system: { role: 'system', content: buildSystemPrompt(this.row.cwd) },
@@ -290,9 +233,6 @@ export class Session {
     });
   }
 
-  // Trim in place, keeping the last `k` turns: earlier turns lose bulky tool
-  // results (→ marker) and chain-of-thought; everything else is preserved.
-  // `k` > the turn count is a no-op, `k` = 0 trims all. Idempotent; stops + settles like clear/undo.
   trim(k) {
     this.stop();
     const n = Math.max(0, countTurns(this.messages) - k); // turns to trim
@@ -303,7 +243,6 @@ export class Session {
     for (let i = 0; i < boundary; i++) {
       const m = this.messages[i];
       if (m.role === 'tool') {
-        // Image tool results count at serialized size, so a base64 blob gets truncated too.
         const bytes = Buffer.byteLength(
           typeof m.content === 'string' ? m.content : JSON.stringify(m.content), 'utf8');
         if (bytes > TOOL_RESULT_KEEP_BYTES) {
@@ -327,13 +266,10 @@ export class Session {
     return { keep: k, trimmed: n, truncatedResults, reasoningRemoved };
   }
 
-  // Flag archived (metadata-only, allowed while running) — `GET /sessions` keeps
-  // returning it; hiding it is the UI's grouping decision, filtered client-side.
   setArchived(archived) {
     this.patchRow({ archived: !!archived });
   }
 
-  // Summarize-then-replace compaction; synchronous so assertIdle() (409) propagates to HTTP.
   compact() {
     this.assertIdle();
     this.compacting = true;

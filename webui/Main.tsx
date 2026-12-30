@@ -49,8 +49,6 @@ const Empty = ({ onSelect }) => {
   );
 };
 
-// Right-hand pane: error banner, the transcript (ending in the StatusStrip) +
-// the composer, or a placeholder when nothing is selected (status/actions live in the Header).
 export const Main = ({
   view,
   input,
@@ -73,8 +71,6 @@ export const Main = ({
         <Empty onSelect={onSelect} />
       ) : (
         <>
-          {/* keyed by session: remount resets the scroll "pinned" state so a
-            switch always lands at the bottom of the new transcript */}
           <Messages
             key={view.id}
             messages={view.messages}

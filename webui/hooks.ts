@@ -1,35 +1,14 @@
-// Shared Preact hooks: each owns its own state + effects, and app.tsx wires
-// them together, keeping only the cross-cutting orchestration. Anything one
-// hook needs from another (a flash callback) is passed in.
-
 import { useState, useEffect } from 'preact/hooks';
 import { invalidate } from '@cztomsik/preact-utils';
 import { api } from './api';
 import { fileToDataURL, isImageFile } from './image';
 
-// Attachment id. crypto.randomUUID() is only exposed in *secure* contexts
-// (https / localhost); a phone that reaches the server over a LAN IP is not,
-// so fall back to a non-crypto id. It only needs to be unique among the
-// current thumbnails (Preact keys + remove-by-id).
+// crypto.randomUUID needs a secure context; a LAN-IP phone isn't one — fallback id only needs thumbnail uniqueness.
 const uid = () =>
   (crypto.randomUUID
     ? crypto.randomUUID()
     : `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 
-// The open session's live view + its SSE subscription. Every view is built by
-// the same generation: cancel the previous generation (close its stream),
-// `setView(null)` (never show the previous session's transcript mid-fetch),
-// fetch `GET /sessions/:id`, open SSE at the snapshot's `event_seq` (replaying
-// anything that landed while the fetch was in flight). Selection, a `refresh`
-// event, a dropped stream, and a 410 gap all funnel into one `reload()`.
-// Cancelled generations ignore their responses and events, so rapid switching
-// can't clobber. Fetch failure: 404 → onDeselect (the app decides); other
-// errors retry with backoff (a network blip must not close an open session).
-// `onLoaded` gets the raw detail once per successful generation load — the app
-// syncs newCwd/modelRef/effort from it (a callback, not a view-keyed effect).
-// `onDeselect(id, message)` reports a 404 on the detail; the app acts (flash +
-// close) only if the selection still owns the id — a self-delete has already
-// selected the successor by the time this 404 lands, and must not be clobbered.
 export const useSessionView = (current, { onFlash, onLoaded, onDeselect }) => {
   const [view, setView] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -37,6 +16,7 @@ export const useSessionView = (current, { onFlash, onLoaded, onDeselect }) => {
   const patch = (p) => setView((v) => (v ? { ...v, ...p } : v));
   useEffect(() => {
     if (!current) { setView(null); return; }
+    // Each generation cancels the previous stream and never shows the old session's transcript mid-fetch.
     let live = true;
     let closeSse: (() => void) | null = null; // the api.sessions.events handle (a close() function)
     let retryTimer: NodeJS.Timeout | undefined;
@@ -53,10 +33,8 @@ export const useSessionView = (current, { onFlash, onLoaded, onDeselect }) => {
         status: (s) => { patch({ status: s.status, last_error: s.last_error }); invalidate(api.sessions.list); },
         done: (d) => patch({ tokens: d.total_tokens }),
         error: (err) => { patch({ status: 'error' }); onFlash(err.message); invalidate(api.sessions.list); },
-        // clear/trim/compact rewrote the transcript wholesale — new snapshot.
         refresh: () => { closeStream(); reload(); },
       }, () => {
-        // Dropped stream / 410 gap: no auto-reconnect — new snapshot.
         if (live) { closeStream(); reload(); }
       });
     };
@@ -87,8 +65,6 @@ export const useSessionView = (current, { onFlash, onLoaded, onDeselect }) => {
   return { view, patch };
 };
 
-// Composer image attachments: the thumbnail list + add/remove controls; `set`
-// is exposed so a failed send can roll back the optimistic clear.
 export const useAttachments = (onFlash: (msg: string) => void) => {
   const [attachments, set] = useState([]);
   const addFiles = async (fileList: File[]) => {

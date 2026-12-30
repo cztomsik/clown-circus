@@ -6,17 +6,11 @@ import { IcCheck, IcChevron, IcDots, IcEye, IcPencil, IcPlus, IcTrash } from './
 import { parseModelRef } from './util';
 import { invalidate, useQuery } from '@cztomsik/preact-utils';
 
-// The reasoning-effort levels the backend accepts (passed through unvalidated); [value, label] pairs.
 const EFFORTS = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'XHigh']];
 
 const FIELD = 'w-full text-ink bg-field border border-line rounded-lg py-1.5 px-2.5 text-[.78rem] focus:outline-none focus:border-accent';
-// Mirrors server/providers.ts — id must be path- and split-safe.
 const NAME_RE = /^[\w_]+$/;
 
-// A provider row's ⋮ menu. The provider pane scrolls, so the Menu primitive's
-// `absolute` popover would clip at the pane's bottom edge — this one portals to
-// <body> and positions from the trigger's rect. Escape is capture-phase so
-// closing the menu doesn't also close the modal behind it.
 const RowMenu = ({ anchor, items, onClose }) => {
   const [pos, setPos] = useState(null);
   useEffect(() => {
@@ -46,9 +40,6 @@ const RowMenu = ({ anchor, items, onClose }) => {
     document.body);
 };
 
-// Add/edit-provider form (takes over the right pane). `p` null = create, else
-// update (name disabled — it's the id). `onSave` resolves to an error message
-// or null; a non-null result stays in the form, null means the parent closed it.
 const ProviderForm = ({ p, onSave, onCancel }) => {
   const [name, setName] = useState(p?.id ?? '');
   const [baseUrl, setBaseUrl] = useState(p?.base_url ?? '');
@@ -88,9 +79,6 @@ const ProviderForm = ({ p, onSave, onCancel }) => {
   );
 };
 
-// The two-pane picker: providers (rows + ⋮ menu + inline delete confirm) on
-// the left, model list + effort on the right; the add/edit-provider form takes
-// over the right pane.
 const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
   const { data: providers = [] } = useQuery(api.providers.list, []);
   const { data: sessions = [] } = useQuery(api.sessions.list, []);
@@ -98,11 +86,6 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
   const [open, setOpen] = useState(false);
   const parts = parseModelRef(value);
   const current = providers.find((p) => p.id === parts?.provider);
-  // Which provider the right pane is about — the one its form edits and the one
-  // whose models it lists, always the same provider. Set on open / row click /
-  // opening the edit form / the delete fallback; committed only on a model pick.
-  // A browse pointing at a gone provider is reset where the delete happens, so
-  // the list never fetches a dead id.
   const [browse, setBrowse] = useState(null);
   const [filter, setFilter] = useState('');
   const [form, setForm] = useState(null); // { id } — id null = create
@@ -110,15 +93,6 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
   const [menu, setMenu] = useState(null); // { id, el } — the open row menu
   const [notice, setNotice] = useState(null);
   const activeBrowse = browse ?? (current ? parts.provider : providers[0]?.id ?? null);
-  // One interned query per provider (a null key is idle — the modal closed):
-  // each key owns its own data, so switching providers can never show the
-  // previous provider's list. `args` is the fetcher's *parameter tuple* (useQuery
-  // spreads it), hence `[key]` — and a bare `null`, not `[null]`, to disable.
-  // `loading`, not `fetching`, drives the pane: only a provider's first load
-  // blanks it, a refresh keeps the list (and its count) visible. Two things
-  // refresh it and neither is a button: a remount (the null key → key of every
-  // open/close cycle always refetches) and `invalidate(api.providers)` once a
-  // provider edit lands. The only explicit control is the error pane's retry.
   const browseKey = open ? activeBrowse : null;
   const models = useQuery(api.providers.models, browseKey ? [browseKey] : null);
   const { ids, vision } = models.data ?? NO_MODELS;
@@ -141,9 +115,6 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
       if (id) {
         await api.providers.update(id, body);
         setForm(null);
-        // A provider edit changes what its model list holds: refetch the
-        // provider list and every live models query (this pane's, the
-        // header's) — one call, no per-query poking.
         invalidate(api.providers);
       } else {
         await api.providers.create(body);
@@ -160,8 +131,6 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
     setConfirmFor(null);
     const rest = providers.filter((p) => p.id !== id);
     if (activeBrowse === id) setBrowse(rest.some((p) => p.id === parts?.provider) ? parts.provider : rest[0]?.id ?? null);
-    // List only: the deleted provider's models query is dead weight, and its
-    // browse fallback above already moved the pane to a live provider.
     invalidate(api.providers.list);
   };
   const deleteWarning = (id) => {
@@ -169,16 +138,12 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
     return n ? ` ${n} session${n === 1 ? '' : 's'} point${n === 1 ? 's' : ''} at it — their pinned model stops resolving until re-picked.` : '';
   };
 
-  // Second line of the trigger: the provider (only when it disambiguates) · effort.
   const meta = [providers.length > 1 && current?.id, effort].filter(Boolean).join(' · ');
-  // First line of the trigger: the model part of the ref (the whole ref when not well-formed).
   const label = parts ? parts.model : (value || 'pick a model');
   return (
     <>
       <button type="button" onClick={openModal} title="model" aria-label="model"
               class="inline-flex items-center gap-2 h-9 pl-[11px] pr-[8px] rounded-[7px] border border-line bg-field text-left cursor-pointer hover:bg-card max-w-[240px]">
-        {/* Label + meta collapse to just the chevron below sm, so the header's
-            session title gets the room on narrow screens. */}
         <span class="hidden sm:flex flex-col min-w-0">
           <span class="text-[.78rem] leading-tight truncate text-ink">{label}</span>
           {meta ? <span class="text-[.66rem] leading-tight text-text3 truncate">{meta}</span> : null}
@@ -186,8 +151,6 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
         <span class="text-text3 flex-none"><IcChevron /></span>
       </button>
       <Modal open={open} onClose={closeModal} variant="wide">
-        {/* Left pane: provider rows. Selecting browses its models; the ⋮ menu
-            acts on it; delete confirms inline (no confirm() dialogs). */}
         <div class="w-[200px] sm:w-[228px] flex-none flex flex-col border-r border-hairline min-h-0">
           <div class="px-3.5 pt-3.5 pb-2 text-[.62rem] font-bold tracking-[.05em] uppercase text-text3">Providers</div>
           <div class="flex-1 min-h-0 overflow-y-auto px-2">
@@ -225,7 +188,6 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
             </Button>
           </div>
         </div>
-        {/* Right pane: the add/edit form, or models + effort. */}
         <div class="flex-1 min-w-0 flex flex-col min-h-0">
           {form ? (<>
             <div class="px-4 pt-3.5 pb-2 text-[.62rem] font-bold tracking-[.05em] uppercase text-text3">
@@ -237,8 +199,6 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
             <div class="flex items-baseline gap-2 px-3.5 pt-3.5 pb-2">
               <span class="text-[.62rem] font-bold tracking-[.05em] uppercase text-text3">Models</span>
               <span class="text-[.7rem] text-text3 font-mono truncate">{activeBrowse ?? ''}</span>
-              {/* the count of the list this pane prints (`shown/total` while
-                  filtering) — a live read of the browsed query, never a cache */}
               {ids.length
                 ? <span class="ml-auto text-[.7rem] text-text3 tabular-nums">{filter ? `${shown.length}/${ids.length}` : ids.length}</span>
                 : null}
@@ -284,7 +244,6 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
         </div>
         {menu ? (
           <RowMenu anchor={menu.el} onClose={() => setMenu(null)} items={[
-            // editing browses the provider too, so `saveForm`'s query is this one's
             { label: 'Edit…', icon: IcPencil, run: () => { setBrowse(menu.id); setForm({ id: menu.id }); } },
             { label: 'Delete…', icon: IcTrash, danger: true, run: () => setConfirmFor(menu.id) },
           ]} />

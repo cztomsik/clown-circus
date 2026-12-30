@@ -1,9 +1,6 @@
 import { useState, useEffect } from 'preact/hooks';
 import { IconBtn } from './Button';
 
-// Icon-triggered popover (the ⋮ menus, the slash palette). Owns its open
-// state: a backdrop click, Escape, or a selection closes it; `resetKey`
-// changes close it too. Items: `{ key, label, icon, title, danger?, rule? }`.
 export const MENU_ITEM = 'flex items-center gap-[11px] w-full px-2.5 py-[7px] rounded-lg text-[.83rem] cursor-pointer';
 export const Menu = ({ trigger, title, ariaLabel, heading = null, items, resetKey = null, onSelect }) => {
   const [open, setOpen] = useState(false);

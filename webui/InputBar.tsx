@@ -3,7 +3,6 @@ import { IconBtn, Kbd, MENU_ITEM } from './components';
 import { IcSend, IcStop, IcAttach } from './icons';
 import { SLASH_COMMANDS } from './util';
 
-// The single circular action slot: the accent send when idle, morphing in place to a red stop (no reflow).
 const Action = ({ running, canSend, onSend, onStop }) => running
   ? (
     <button class="w-8 h-8 rounded-full grid place-items-center bg-err text-white cursor-pointer hover:brightness-105"
@@ -19,26 +18,18 @@ const Action = ({ running, canSend, onSend, onStop }) => running
     </button>
   );
 
-// The composer: a field-tinted card framing a growing textarea + a bottom
-// action bar (attach · hints · send/stop); drag-drop/paste land on the whole bar for vision models.
 export const InputBar = ({ running, current, value, onValue, onKey, onSend, onStop,
                            attachments = [], onAddFiles, onRemoveAttachment, visionCapable }) => {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const dragCounter = useRef(0);
   const [dragOver, setDragOver] = useState(false);
-  // Slash-command palette state: the keyboard highlight (-1 = none) and the Escape dismissal — both reset on text change.
   const [palIdx, setPalIdx] = useState(-1);
   const [palDismissed, setPalDismissed] = useState(false);
   useEffect(() => { setPalIdx(-1); setPalDismissed(false); }, [value]);
 
-  // Autofocus on mount, session change, and programmatic value sets (undo
-  // restoring a message) so focus returns from the clicked toolbar button.
   useLayoutEffect(() => { ref.current?.focus(); }, [current, value]);
 
-  // Pull file objects out of a paste or drop event. items → getAsFile() is the
-  // reliable path on iOS Safari (where clipboardData.files can be empty for a
-  // pasted image); fall back to the files collection for everything else.
   const extractFiles = (dt: any) => {
     const fromItems = Array.from(dt?.items ?? [])
       .map((it: any) => (it.kind === 'file' ? it.getAsFile() : null))
@@ -51,7 +42,6 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
     if (files.length) { e.preventDefault(); onAddFiles(files); }
   };
 
-  // Drag-drop: counter-based so nested dragenter/leave don't flicker.
   const onDragEnter = (e: DragEvent) => { e.preventDefault(); dragCounter.current++; setDragOver(true); };
   const onDragLeave = (e: DragEvent) => { e.preventDefault(); dragCounter.current--; if (dragCounter.current <= 0) { dragCounter.current = 0; setDragOver(false); } };
   const onDragOver = (e: DragEvent) => e.preventDefault();
@@ -61,9 +51,6 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
 
   const canSend = (value?.trim().length > 0 || attachments.length > 0) && !running;
 
-  // Slash-command palette: while a single `/token` (no whitespace) is typed,
-  // every command extending it is listed above the field — Chrome renders no
-  // native <datalist> on a <textarea>, so the popup is ours.
   const slashing = value != null && value.startsWith('/') && !/\s/.test(value);
   const typed = slashing ? value.slice(1).toLowerCase() : '';
   const matches = slashing
@@ -72,7 +59,6 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
   const showPal = matches.length > 0 && !palDismissed;
   const hint = slashing ? SLASH_COMMANDS.find((c) => c.name === typed)?.hint ?? null : null;
   const pick = (name: string) => onValue(`/${name} `);
-  // The palette's keys (↑/↓, Tab/Enter, Esc) are consumed here; everything else falls through to the app's handler.
   const onKeyDown = (e: KeyboardEvent) => {
     if (showPal) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -92,11 +78,7 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
   return (
     <div class="px-3 py-2.5"
          {...(visionCapable ? { onDragEnter, onDragLeave, onDragOver, onDrop } : {})}>
-      {/* The field, centered — the palette (open above it) anchors here. */}
       <div class="relative mx-auto max-w-3xl">
-        {/* Slash-command palette: opens upward over the transcript while a
-            command name is being typed (hover highlights, click/Tab/Enter
-            picks — the trailing space leaves room for an arg). */}
         {showPal ? (
           <div class="menu-card absolute bottom-full inset-x-0 z-40 mb-2 rounded-xl border border-line p-1 shadow-2xl">
             {matches.map((c, i) => (
@@ -114,25 +96,17 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
         <div class={`border rounded-[15px] bg-field overflow-hidden
                     focus-within:border-accent focus-within:ring-[3px] focus-within:ring-accent/20
                     ${dragOver ? 'border-accent' : 'border-line'}`}>
-          {/* Image attachments sit inside the box, above the text (they belong to
-              the message being composed). */}
           {attachments.length ? (
             <div class="flex flex-wrap gap-1.5 p-2.5 pb-0">
               {attachments.map((a) => (
                 <div key={a.id} class="relative group w-16 h-16 border border-line rounded overflow-hidden">
                   <img src={a.dataUrl} alt={a.name} class="w-full h-full object-cover" />
-                  {/* Hover-gated only on desktop: touch devices never fire :hover,
-                      so below md the × is always visible. */}
                   <button class="absolute top-0.5 right-0.5 w-6 h-6 flex items-center justify-center bg-black/60 text-white text-xs rounded-full cursor-pointer md:opacity-0 md:group-hover:opacity-100"
                           onClick={() => onRemoveAttachment(a.id)}>×</button>
                 </div>
               ))}
             </div>
           ) : null}
-          {/* The field: grows with its text (field-sizing:content), capped at ~1/3
-               of the viewport, after which it scrolls internally. While running it
-               looks disabled (faded) but stays focused so you can type ahead;
-               Enter is a no-op until the run ends. */}
           <textarea ref={ref} value={value}
                     onInput={(e: any) => onValue(e.target.value)} onKeyDown={onKeyDown}
                     onPaste={visionCapable ? onPaste : undefined}
@@ -140,12 +114,8 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
                     class={`w-full block [field-sizing:content] min-h-[52px] max-h-[33dvh] resize-none overflow-y-auto
                             bg-transparent text-ink py-3 px-3.5 leading-[1.5] placeholder:text-dim focus:outline-none
                             ${running ? 'opacity-50' : ''}`}></textarea>
-          {/* Bottom action bar: attach (left) · key hints (centre-right) · the
-               send/stop action (right). */}
           <div class="flex items-center gap-1.5 px-2 pt-1 pb-2">
             {visionCapable ? (<>
-              {/* sr-only (not display:none): iOS Safari won't open the picker
-                   from a programmatic .click() on a display:none file input. */}
               <input ref={fileRef} type="file" accept="image/*" multiple class="sr-only" onChange={onFileChange} />
               <IconBtn title="attach image" aria-label="attach image"
                        onClick={() => fileRef.current?.click()}>

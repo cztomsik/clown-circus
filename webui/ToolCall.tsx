@@ -1,17 +1,10 @@
 import { firstLine, todoSummary, vscodeUri } from './util';
 
-// Bespoke rendering of a tool *call*'s arguments (the result is rendered by
-// Message.tsx); unregistered tools / unparseable args fall back to pretty JSON.
-// All values are untrusted LLM text — rendered as text nodes, never HTML.
-// Paths are clickable vscode:// links (the header's "open in vscode").
-
 const PRE = 'm-0 px-2 py-1.5 text-dim text-xs whitespace-pre-wrap break-words rounded bg-line/50';
 const HEAD = 'px-2 py-1.5 rounded bg-line/50 text-xs font-mono break-all';
 const SCROLL = 'max-h-[300px] overflow-y-auto';
 const LINK = 'hover:text-accent hover:underline break-all';
 
-// Resolve a (possibly relative) tool path against the session cwd — mirroring
-// the server's resolve(ctx.cwd, path) — and build its vscode://file/ URI.
 const vscodeLink = (cwd, p) => {
   if (!p) return null;
   const abs = /^\//.test(p) ? p : `${String(cwd ?? '').replace(/\/+$/, '')}/${p}`;
@@ -46,8 +39,6 @@ const WriteFile = ({ a, cwd }) => {
   );
 };
 
-// edit_file — path, then a stacked mini-diff: the removed old content (err
-// tint, − gutter) above the added new content (ok tint, + gutter).
 const EditFile = ({ a, cwd }) => {
   const old = a.old_content ?? '';
   const neu = a.new_content ?? '';
@@ -100,8 +91,6 @@ const RENDERERS = {
   write_todos: WriteTodos,
 };
 
-// Short title for the collapsed <summary> line; null when the tool has no
-// bespoke title (or args didn't parse) — the caller falls back to name(args).
 export const toolCallTitle = (name, args) => {
   if (!args || typeof args !== 'object') return null;
   switch (name) {
@@ -117,8 +106,6 @@ export const toolCallTitle = (name, args) => {
   }
 };
 
-// The expanded body for one tool call: `args` is the parsed object (or null),
-// `raw` the pretty-JSON fallback, `cwd` what relative paths link against.
 export const ToolCall = ({ name, args, raw, cwd }) => {
   const R = RENDERERS[name];
   return R && args ? <R a={args} cwd={cwd} /> : <Generic raw={raw} />;

@@ -2,15 +2,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Modal, Spinner } from './components';
 import { IcPlus } from './icons';
 
-// New-session modal — opened from the sidebar header's `+`. Owns only the form
-// (cwd input + Create); the create flow itself lives in app.tsx's `onNew`
-// (model/effort come from the header picker, not here). Closes only on
-// success — a failure (flash, folder-confirm cancel, no models) keeps it open
-// so the typed cwd survives.
 const NewSession = ({ open, onClose, cwd, setCwd, onNew }) => {
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
-  // Chrome ignores `autofocus` on dynamically inserted nodes — focus on open.
   useEffect(() => { if (open) inputRef.current?.focus(); }, [open]);
   const submit = async (e) => {
     e.preventDefault();

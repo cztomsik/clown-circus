@@ -8,7 +8,6 @@ export class HttpError extends Error {
   }
 }
 
-// Map any thrown error to a HttpError (idempotent for HttpError, LLM-aware).
 export const mapError = (err) => {
   if (err instanceof HttpError) return err;
   if (err?.kind === 'timeout') return new HttpError(504, 'llm_timeout', err.message);

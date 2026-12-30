@@ -2,15 +2,10 @@ import type { ButtonHTMLAttributes } from 'preact';
 
 const ICON_BTN = 'w-[30px] h-[30px] rounded-lg grid place-items-center text-dim hover:bg-material2 hover:text-ink border border-transparent flex-none cursor-pointer';
 
-// Square ghost icon button — the default shape for every icon-only action; `class` can tweak size/colour.
 export const IconBtn = ({ class: cls = '', children, ...rest }) => (
   <button type="button" class={`${ICON_BTN} ${cls}`} {...rest}>{children}</button>
 );
 
-// --- Variant-based Button — the eventual replacement for IconBtn ---
-
-// Geometry lives in the base class below — variants only paint, so no
-// variant can drift to a different height or padding again.
 const variants = {
   default: `text-ink hover:bg-material2`,
   ghost: `text-dim hover:bg-material2 hover:text-ink`,

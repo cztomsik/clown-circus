@@ -7,16 +7,11 @@ import { StatusStrip } from './StatusStrip';
 
 const PRE = 'm-0 py-2 px-2.5 whitespace-pre-wrap break-words';
 const Pre = ({ text, class: cls = PRE }) => <pre class={cls}>{text ?? ''}</pre>;
-// The dim transcript pre (tool results).
 const DIM_PRE = 'm-0 text-dim text-xs font-mono whitespace-pre-wrap break-words';
 
-// Whether a tool-result text looks like a failure (an `Error: …` exception or
-// a `Command failed` run_command result). Display-only — the transcript is untouched.
 const isToolError = (c) =>
   typeof c === 'string' && (/^Error\b/.test(c) || c.startsWith('Command failed with exit code'));
 
-// A tool result: plain dim <pre> — except a failed result, whose first line
-// takes the error tint; a content-part array renders its text parts + images.
 const ToolResult = ({ content }) => {
   if (content == null) return null;
   if (Array.isArray(content)) {
@@ -42,8 +37,6 @@ const ToolResult = ({ content }) => {
   );
 };
 
-// Pair an assistant turn's tool_calls with the tool results that immediately
-// follow (matched by tool_call_id); `consumed` is how many were absorbed.
 const pairCalls = (m, messages, i) => {
   const results = new Map();
   for (let j = i + 1; j < messages.length; j++) {
@@ -67,19 +60,14 @@ const buildBlocks = (messages) => {
   return blocks;
 };
 
-// The small bullet leading a quiet tool/reasoning line; `class` can retint it.
 const Dot = ({ class: cls = 'bg-text3' }) => (
   <span class={`w-1 h-1 rounded-full ${cls} flex-none self-center opacity-85`}></span>
 );
 
-// The faint left-guided body that expands under a quiet line's summary; `class` adds per-caller spacing.
 const Guide = ({ class: cls = '', children }) => (
   <div class={`mb-1.5 ml-[7px] py-1 pl-3.5 border-l border-line/70 ${cls}`}>{children}</div>
 );
 
-// A quiet "thing that happened" line: bullet + dim label + optional muted
-// status, expanding to a faint, indented detail under a left guide (no box).
-// The native <details> triangle is hidden (styles.css) in favour of the bullet.
 const Activity = ({ label, status = null, mono = false, children }) => (
   <details class="q-activity group">
     <summary class="grid grid-cols-[6px_minmax(0,1fr)_auto] items-center gap-x-2 py-1 pl-1
@@ -92,11 +80,8 @@ const Activity = ({ label, status = null, mono = false, children }) => (
   </details>
 );
 
-// The 4-column summary grid shared by the quiet expandable lines: dot · label · preview · status.
 const QUIET_ROW = 'grid grid-cols-[6px_minmax(0,auto)_minmax(0,1fr)_auto] items-baseline gap-x-2 py-1 pl-1 text-xs cursor-pointer select-none list-none';
 
-// One quiet call+result line: a 4-column summary grid (dot · name · arg ·
-// state); expanded, a faint guide holds the call (ToolCall) above the result.
 const ToolPair = ({ tc, result, cwd }) => {
   const name = tc.function.name;
   const args = parseArgs(tc.function.arguments);
@@ -120,8 +105,6 @@ const ToolPair = ({ tc, result, cwd }) => {
   );
 };
 
-// The model's chain-of-thought (see reasoningText for the provider fields),
-// rendered as the same quiet line as a tool call — just another step in the run.
 const Reasoning = ({ text }) => (
   <details class="q-activity group">
     <summary class={QUIET_ROW}>
@@ -135,8 +118,6 @@ const Reasoning = ({ text }) => (
   </details>
 );
 
-// Flatten a run's assistant turns into one transcript-ordered list of rows
-// (reasoning, prose, tool-call) — uniform spacing, no per-turn wrapper.
 const runRows = (blocks, cwd) => {
   const rows = [];
   let k = 0;
@@ -150,9 +131,6 @@ const runRows = (blocks, cwd) => {
   return rows;
 };
 
-// Roles by colour/weight/alignment, not boxed cards: user = a blue bubble,
-// system = a disc disclosure, tool = the quiet Activity line (an unpaired
-// fallback, e.g. after an inconsistent edit). Assistant turns go through runRows.
 const Message = ({ m }) => {
   if (m.role === 'system') {
     return (
@@ -176,7 +154,6 @@ const Message = ({ m }) => {
   }
   const content = m.content;
 
-  // User message: a right-aligned blue bubble; .user-bubble adds the pop entrance animation + shadow.
   if (m.role === 'user') {
     const parts = Array.isArray(content) ? content : content ? [{ type: 'text', text: content }] : [];
     const images = parts.filter((p) => p.type === 'image_url');
@@ -197,8 +174,6 @@ const Message = ({ m }) => {
 
 };
 
-// Consecutive assistant turns (one run) render as a single visual unit with a
-// tight gap — a continuous flow, not a staircase of fragments.
 const isAssistantTurn = (b) => b.pairs || b.m.role === 'assistant';
 const groupRuns = (blocks) => {
   const groups = [];
@@ -212,10 +187,6 @@ const groupRuns = (blocks) => {
 
 const NEAR_BOTTOM = 80;
 
-// List of messages, auto-scrolled to the newest turn — but only while the
-// reader is "pinned" near the bottom; scrolled up, a floating "↓ latest" pill
-// smooth-scrolls back and re-pins. `pinned` mirrors `pinnedRef` (the ref is
-// what the layout effect reads). The transcript ends with the StatusStrip.
 export const Messages = ({ messages, running = false, cwd = '', todos = '' }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [pinned, setPinned] = useState(true);

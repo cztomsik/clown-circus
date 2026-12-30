@@ -1,28 +1,13 @@
-// All client → server traffic (REST + SSE), apart from the Preact components:
-// no DOM, no Preact; the only place that knows the REST shape. Provider
-// responses are proxied verbatim, so normalising them is this module's job —
-// no component ever parses a raw provider payload.
 import type { WireEvent } from '../server/hub.ts';
 
-// A provider's models as the client knows them: `ids` in endpoint order, plus
-// the vision-capable subset. Providers name their models `id` or `name` (some
-// hand back bare strings), and only llama.cpp reports
-// `architecture.input_modalities` — a provider without the field is assumed
-// capable, so an unlisted model is never wrongly denied images.
 export type ModelList = { ids: string[]; vision: Set<string> };
 
-// The read of a `models` query that hasn't resolved (or is disabled): one
-// shared value, so callers never branch on undefined.
 export const NO_MODELS: ModelList = { ids: [], vision: new Set<string>() };
 
-// SSE handlers keyed by event name, payloads taken from the server's
-// WireEvent union (type-only import — erased at bundle time).
 export type SseHandlers = {
   [E in WireEvent as E['event']]?: (data: Extract<WireEvent, { event: E['event'] }>['data']) => void;
 };
 
-// JSON REST transport: throws Error(message) on non-2xx (message from the
-// server's { error: { message } }; the error's `code` is attached too).
 const request = async (path: string, opts: RequestInit = {}) => {
   const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
   if (!r.ok) {
@@ -82,11 +67,6 @@ export const api = {
     unarchive: (id: string) => post(`/sessions/${id}/unarchive`),
     fork: (id: string) => post(`/sessions/${id}/fork`),
 
-    // Open the SSE stream for one session at `since` (the event_seq of the
-    // snapshot the view was built from): `handlers` maps an event name to a
-    // callback with the JSON-parsed `data`. No auto-reconnect — a dropped
-    // stream or a 410 gap fires `onError` and the caller takes a new snapshot;
-    // returns close().
     events: (id: string, since: number, handlers: SseHandlers, onError: () => void) => {
       const es = new EventSource(`/sessions/${id}/events?since=${since}`);
       for (const [name, fn] of Object.entries(handlers)) {

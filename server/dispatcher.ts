@@ -4,19 +4,7 @@ import type { Session } from './session.ts';
 import { store } from './store.ts';
 import { SseHub } from './hub.ts';
 
-// The mediator between Session state and its side effects. One synchronous
-// dispatch, in a fixed order:
-//
-//   1. persist  — the store commits the change in one DB transaction and
-//                 returns the rowids / last_activity it wrote;
-//   2. apply    — the in-memory state is updated to match what was written
-//                 (pure, infallible: push / splice / assign);
-//   3. publish  — the hub derives the wire events from the committed change.
-//
-// If step 1 throws, nothing was applied and nothing was published. Because
-// dispatch is synchronous, a caller that appends a message sees it durable
-// and visible before it advances (the Loop's emit-before-tool invariant).
-// A destroyed session swallows every further dispatch.
+// One dispatch: persist → apply → publish. A persist throw applies/publishes nothing.
 export class Dispatcher {
   hub: SseHub;
 
@@ -32,10 +20,6 @@ export class Dispatcher {
     if (!change.quiet) this.hub.publish(applied, { prevStatus, row: session.row });
   }
 
-  // Mirror the committed change into memory. `result` carries what the store
-  // actually wrote (rowids, last_activity) — never invent it here. Rowids land
-  // on copies of the messages, never on the change itself; the returned change
-  // is what publish sees, so memory and the wire carry the same objects.
   apply(session: Session, change: Change, result: CommitResult): Change {
     if (result.last_activity !== undefined) session.row.last_activity = result.last_activity;
     Object.assign(session.row, rowPatchOf(change)); // the store's mapping, mirrored
@@ -55,7 +39,6 @@ export class Dispatcher {
         }
         break;
       case 'transcript.replaced':
-        // Keep array identity: an in-flight next() holds the array reference.
         session.messages[0] = change.system;
         session.messages.length = 1;
         break;
@@ -68,7 +51,6 @@ export class Dispatcher {
         session.destroyed = true;
         if (session.loop) session.loop.running = false; // reads as settled at once
         break;
-      // Row-only kinds: the assign above IS their whole apply.
       case 'row.patched':
       case 'run.completed':
       case 'run.failed':

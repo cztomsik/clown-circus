@@ -1,9 +1,5 @@
-// Pure, dependency-free helpers: no DOM, no state, no Preact — kept out of
-// app.tsx so that file holds only components, hooks, and wiring.
-
 export const baseName = (cwd: string) => cwd.split('/').filter(Boolean).at(-1) || cwd;
 
-// A session's display title: its explicit title, else the cwd's base name.
 export const sessionTitle = (s) => s.title ?? baseName(s.cwd ?? '');
 
 export const contentText = (c) =>
@@ -29,8 +25,6 @@ export const SLASH_COMMANDS = [
   { name: 'help', hint: 'list the available slash commands' },
 ];
 
-// Parse a `/cmd [arg]` line from the composer: null for a plain message,
-// otherwise { name (lowercased), arg (everything after the first whitespace) }.
 export const parseCommand = (text: string) => {
   const t = text.trim();
   if (!t.startsWith('/')) return null;
@@ -38,7 +32,6 @@ export const parseCommand = (text: string) => {
   return { name: (parts.shift() ?? '').toLowerCase(), arg: parts.join(' ') };
 };
 
-// Compact the session's token count for the header (1234 → 1.2k, 2048000 → 2m).
 export const fmtTokens = (n: number) => {
   if (!n) return '';
   if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}m`;
@@ -46,16 +39,12 @@ export const fmtTokens = (n: number) => {
   return String(n);
 };
 
-// A model ref "<provider>:<model>" → { provider, model }, or null when not exactly two ':'-separated parts.
 export const parseModelRef = (ref: string) => {
   const parts = ref.split(':');
   if (parts.length !== 2) return null;
   return { provider: parts[0], model: parts[1] };
 };
 
-// The assistant chain-of-thought, whichever field the provider used (llama.cpp:
-// `reasoning_content`, vLLM: `reasoning`) — the wire/DB keep the raw field, so
-// only the display normalises here. Null when absent.
 export const reasoningText = (m) => m?.reasoning_content ?? m?.reasoning ?? null;
 
 export const timeAgo = (iso: string) => {
@@ -66,7 +55,6 @@ export const timeAgo = (iso: string) => {
   return `${Math.floor(s / 86400)}d ago`;
 };
 
-// Compact "time ago" for the sidebar rows: now / 42m / 5h / 3d.
 export const timeAgoShort = (iso: string) => {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   if (s < 60) return 'now';
@@ -75,20 +63,15 @@ export const timeAgoShort = (iso: string) => {
   return `${Math.floor(s / 86400)}d`;
 };
 
-// The vscode://file/ URI that opens an absolute path in VS Code (encodeURI keeps the slashes); null for ''.
 export const vscodeUri = (abs: string) => (abs ? `vscode://file/${encodeURI(abs)}` : null);
 
-// Parse a tool call's `arguments` JSON into an object, or null when absent / not valid JSON (render raw instead).
 export const parseArgs = (a: string) => { try { const o = JSON.parse(a); return o && typeof o === 'object' ? o : null; } catch { return null; } };
 
-// Normalise `arguments` for display: compact re-serialised JSON when it parses, else the raw string verbatim.
 export const normalizeArgs = (a: string) => {
   const o = parseArgs(a);
   return o ? JSON.stringify(o) : (a ?? '');
 };
 
-// Best-effort parse of the todos markdown (checkbox convention: server/prompt.ts):
-//   task line → { done, inProgress, text }, other line → { text }.
 const CHECKBOX = /^\s*[-*+]\s+\[( |x|X)\]\s*(.*)$/;
 const IN_PROGRESS = /\s*\(in progress\)\s*$/i;
 export const parseTodos = (md: string) =>
@@ -100,15 +83,12 @@ export const parseTodos = (md: string) =>
     return { done, inProgress: !done && IN_PROGRESS.test(m[2]), text };
   }).filter((t) => t !== null);
 
-// The checkbox entries of a todos markdown string (see parseTodos) + its done count: { entries, tasks, done }.
 export const todoSummary = (md: string) => {
   const entries = parseTodos(md);
   const tasks = entries.filter((t) => t.done !== undefined);
   return { entries, tasks, done: tasks.filter((t) => t.done).length };
 };
 
-// Derive the todo list from the messages: the last write_todos call's `content`
-// argument (the tool is a no-op — the call in the transcript IS the list).
 export const extractTodos = (messages) => {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];

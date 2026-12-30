@@ -11,14 +11,12 @@ const readContext = (cwd: string) => {
   }
 };
 
-// Local date as YYYY-MM-DD (a UTC slice would be off by a day near midnight).
 const today = () => {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
-// Shorten a path for the prompt: ./ under the session cwd, ~ under the home, absolute otherwise.
 const shortPath = (cwd: string, p: string) => {
   const base = cwd.endsWith(sep) ? cwd.slice(0, -1) : cwd;
   if (p.startsWith(base + sep)) return `./${p.slice(base.length + 1)}`;

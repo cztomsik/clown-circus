@@ -4,7 +4,6 @@ import type { ComponentChildren, HTMLAttributes } from 'preact';
 
 const variants = {
   default: `w-[min(380px,calc(100vw-2rem))] max-h-[min(75vh,600px)] overflow-y-auto`,
-  // Fixed-size two-pane picker — the panes scroll internally, not the card.
   wide: `flex w-[min(720px,calc(100vw-2rem))] h-[min(540px,calc(100vh-4rem))] overflow-hidden`,
 };
 
@@ -19,10 +18,6 @@ export namespace Modal {
   }
 }
 
-// Centered card over a dimmed backdrop. Controlled — the parent owns `open`;
-// Escape and a backdrop tap close too. Portaled to document.body: an ancestor
-// `backdrop-filter`/`transform` (the header is `material`) would otherwise
-// become the containing block for `position:fixed` and pin/clip the overlay.
 export const Modal = ({ open, onClose, title = null, variant = 'default', class: className = '', children, ...props }: Modal.Props) => {
   useEffect(() => {
     if (!open) return;
@@ -31,6 +26,7 @@ export const Modal = ({ open, onClose, title = null, variant = 'default', class:
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
   if (!open) return null;
+  // Portaled to body: an ancestor's backdrop-filter/transform would otherwise trap position:fixed.
   return createPortal(
     <div class="fixed inset-0 z-50 grid place-items-center p-4">
       <div class="absolute inset-0 bg-black/50" onClick={onClose}></div>
