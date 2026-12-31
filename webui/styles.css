@@ -8,7 +8,9 @@
 /* Type scale (xs/sm/base are Tailwind defaults; only the two sub-xs steps are
    defined here — deliberately no --line-height companions, so they set
    font-size only and inherit line-height like the arbitrary values they
-   replace). */
+   replace). Font weights use only Tailwind defaults, by role: 400 body
+   (implicit, never written), 500 interactive/emphasis, 600 titles,
+   700 eyebrows (.eyebrow below). No other weights. */
 @theme {
   --text-3xs: .625rem; /* 10px — eyebrows, counts */
   --text-2xs: .6875rem; /* 11px — meta, hints, kbd */
@@ -128,6 +130,16 @@ details.q-activity.disc[open] > summary .disc-chevron { transform: rotate(90deg)
 /* Opaque card for the ⋮ menu (fully solid, so nothing behind shows through). */
 .menu-card {
   background: var(--color-panel);
+}
+
+/* Eyebrow label: small uppercase section heading (700, .05em tracking).
+   Callers add only layout classes (padding/margin). */
+.eyebrow {
+  font-size: var(--text-3xs);
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--color-text3);
 }
 
 

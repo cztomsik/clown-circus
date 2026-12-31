@@ -152,7 +152,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
       </button>
       <Modal open={open} onClose={closeModal} variant="wide">
         <div class="w-[200px] sm:w-[228px] flex-none flex flex-col border-r border-hairline min-h-0">
-          <div class="px-3.5 pt-3.5 pb-2 text-3xs font-bold tracking-[.05em] uppercase text-text3">Providers</div>
+          <div class="eyebrow px-3.5 pt-3.5 pb-2">Providers</div>
           <div class="flex-1 min-h-0 overflow-y-auto px-2">
             {providers.map((p) => (
               <div key={p.id} class="mb-0.5">
@@ -171,7 +171,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
                 </div>
                 {confirmFor === p.id ? (
                   <div class="mx-0.5 mb-1 rounded-lg border border-err px-2.5 py-2">
-                    <div class="text-xs text-dim mb-2">Delete <span class="text-ink font-semibold">{p.id}</span>?{deleteWarning(p.id)}</div>
+                    <div class="text-xs text-dim mb-2">Delete <span class="text-ink font-medium">{p.id}</span>?{deleteWarning(p.id)}</div>
                     <div class="flex gap-1.5">
                       <Button variant="danger" onClick={() => remove(p.id)}>Delete</Button>
                       <Button variant="ghost" class="border border-line" onClick={() => setConfirmFor(null)}>Cancel</Button>
@@ -190,14 +190,14 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
         </div>
         <div class="flex-1 min-w-0 flex flex-col min-h-0">
           {form ? (<>
-            <div class="px-4 pt-3.5 pb-2 text-3xs font-bold tracking-[.05em] uppercase text-text3">
+            <div class="eyebrow px-4 pt-3.5 pb-2">
               {form.id ? `Edit provider — ${form.id}` : 'New provider'}
             </div>
             <ProviderForm p={providers.find((p) => p.id === form.id) ?? null}
                           onSave={(body) => saveForm(body, form.id)} onCancel={() => setForm(null)} />
           </>) : (<>
             <div class="flex items-baseline gap-2 px-3.5 pt-3.5 pb-2">
-              <span class="text-3xs font-bold tracking-[.05em] uppercase text-text3">Models</span>
+              <span class="eyebrow">Models</span>
               <span class="text-2xs text-text3 font-mono truncate">{activeBrowse ?? ''}</span>
               {ids.length
                 ? <span class="ml-auto text-2xs text-text3 tabular-nums">{filter ? `${shown.length}/${ids.length}` : ids.length}</span>
@@ -231,7 +231,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
                 : <div class="py-2 px-2.5 text-xs text-text3">{ids.length ? 'no models match the filter' : activeBrowse ? 'no models' : 'no providers — add one to pick a model'}</div>}
             </div>
             <div class="flex-none border-t border-hairline px-3.5 pt-2.5 pb-3">
-              <div class="text-3xs font-bold tracking-[.05em] uppercase text-text3 mb-1.5">Reasoning effort</div>
+              <div class="eyebrow mb-1.5">Reasoning effort</div>
               <div class="grid grid-cols-4 gap-1 p-1 rounded-lg bg-field border border-line">
                 {EFFORTS.map(([v, l]) => (
                   <button key={v} type="button" title={`reasoning effort: ${l}`}

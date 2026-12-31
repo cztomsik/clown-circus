@@ -17,6 +17,8 @@ const MD_CSS = `
 .md > :last-child { margin-bottom: 0; }
 .md p { margin: 0 0 .5em; }
 .md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { font-weight: 600; margin: .9em 0 .35em; line-height: 1.3; }
+/* Preflight makes strong/bolder (700); pin to 600 like headings and th. */
+.md strong { font-weight: 600; }
 .md h1 { font-size: 1.25em; } .md h2 { font-size: 1.15em; } .md h3 { font-size: 1.05em; }
 .md h4, .md h5, .md h6 { font-size: 1em; }
 /* Tailwind preflight zeroes list-style/padding, so restore markers here. */

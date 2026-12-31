@@ -18,7 +18,7 @@ export const Menu = ({ trigger, title, ariaLabel, heading = null, items, resetKe
       {open ? (<>
         <div class="fixed inset-0 z-40" onClick={() => setOpen(false)}></div>
         <div class="menu-card absolute top-full right-0 mt-2 min-w-[220px] rounded-xl border border-line p-1 shadow-2xl z-50">
-          {heading ? <div class="text-3xs font-bold tracking-[.05em] uppercase text-text3 px-2.5 pt-1.5 pb-1">{heading}</div> : null}
+          {heading ? <div class="eyebrow px-2.5 pt-1.5 pb-1">{heading}</div> : null}
           {items.map((a) => (
             <div key={a.key}>
               {a.rule ? <div class="h-px bg-hairline my-1.5 mx-1.5"></div> : null}

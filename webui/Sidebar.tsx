@@ -110,7 +110,7 @@ export const Sidebar = ({ class: cls, current, onNew, onSelect, newCwd, setNewCw
   return (
     <aside class={cls}>
       <div class="flex items-center gap-1.5 pl-3.5 pr-2 pt-3 pb-1">
-        <span class="text-3xs font-bold tracking-[.06em] uppercase text-text3">
+        <span class="eyebrow">
           {grouped ? 'Projects' : 'Sessions'}
         </span>
         <span class="ml-auto flex items-center">
