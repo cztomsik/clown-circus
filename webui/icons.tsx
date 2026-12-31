@@ -21,7 +21,7 @@ import {
 } from 'lucide-preact';
 
 export const AppIcon = () => (
-  <span class="w-[25px] h-[25px] rounded-[7px] grid place-items-center flex-none text-white"
+  <span class="w-[25px] h-[25px] rounded-md grid place-items-center flex-none text-white"
         style={{ background: 'linear-gradient(145deg, #5ac8fa, #0a84ff)', boxShadow: 'inset 0 .5px 0 rgba(255,255,255,.5), 0 1px 2px rgba(255,255,255,.18)' }}>
     <ArrowRight size={14} strokeWidth={2.2} />
   </span>

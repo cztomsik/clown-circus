@@ -143,7 +143,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
   return (
     <>
       <button type="button" onClick={openModal} title="model" aria-label="model"
-              class="inline-flex items-center gap-2 h-9 pl-[11px] pr-[8px] rounded-[7px] border border-line bg-field text-left cursor-pointer hover:bg-card max-w-[240px]">
+              class="inline-flex items-center gap-2 h-9 pl-[11px] pr-[8px] rounded-lg border border-line bg-field text-left cursor-pointer hover:bg-card max-w-[240px]">
         <span class="hidden sm:flex flex-col min-w-0">
           <span class="text-xs leading-tight truncate text-ink">{label}</span>
           {meta ? <span class="text-3xs leading-tight text-text3 truncate">{meta}</span> : null}

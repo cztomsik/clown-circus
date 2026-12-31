@@ -92,7 +92,7 @@ const SessionList = ({ sessions, current, onSelect, showArchived, grouped, openG
 const CheckRow = ({ label, on, onToggle }) => (
   <button type="button" title={label} aria-pressed={on} onClick={onToggle}
           class="w-full h-[26px] flex items-center gap-2.5 px-3.5 text-xs text-dim hover:bg-material2 hover:text-ink cursor-pointer">
-    <span class={`w-[13px] h-[13px] rounded-[3px] grid place-items-center flex-none ${on ? 'bg-accent text-white' : 'border border-text3 text-transparent'}`}>
+    <span class={`w-[13px] h-[13px] rounded grid place-items-center flex-none ${on ? 'bg-accent text-white' : 'border border-text3 text-transparent'}`}>
       <IcCheckSm />
     </span>
     {label}

@@ -93,7 +93,7 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
             ))}
           </div>
         ) : null}
-        <div class={`border rounded-[15px] bg-field overflow-hidden
+        <div class={`border rounded-2xl bg-field overflow-hidden
                     focus-within:border-accent focus-within:ring-[3px] focus-within:ring-accent/20
                     ${dragOver ? 'border-accent' : 'border-line'}`}>
           {attachments.length ? (

@@ -141,7 +141,7 @@ const Message = ({ m }) => {
           </span>
           <span class="text-xs text-text3">system prompt</span>
         </summary>
-        <pre class="mt-2.5 text-dim text-xs font-mono whitespace-pre-wrap break-words rounded-[10px] border border-hairline p-3 max-h-[220px] overflow-y-auto">{m.content}</pre>
+        <pre class="mt-2.5 text-dim text-xs font-mono whitespace-pre-wrap break-words rounded-lg border border-hairline p-3 max-h-[220px] overflow-y-auto">{m.content}</pre>
       </details>
     );
   }
