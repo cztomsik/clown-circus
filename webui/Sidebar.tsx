@@ -99,7 +99,7 @@ const CheckRow = ({ label, on, onToggle }) => (
   </button>
 );
 
-export const Sidebar = ({ class: cls, current, onNew, onSelect, newCwd, setNewCwd,
+export const Sidebar = ({ class: className, current, onNew, onSelect, newCwd, setNewCwd,
                           showArchived, onToggleArchived, grouped, onToggleGrouped,
                           openGroups, onToggleGroup, onCollapseAll }) => {
   const [showNew, setShowNew] = useState(false);
@@ -108,18 +108,18 @@ export const Sidebar = ({ class: cls, current, onNew, onSelect, newCwd, setNewCw
   const { data: cfg } = useQuery(api.config.get, []);
 
   return (
-    <aside class={cls}>
+    <aside class={className}>
       <div class="flex items-center gap-1.5 pl-3.5 pr-2 pt-3 pb-1">
         <span class="eyebrow">
           {grouped ? 'Projects' : 'Sessions'}
         </span>
         <span class="ml-auto flex items-center">
           {grouped ? (
-            <IconBtn class="w-[26px] h-[26px]" title="Collapse all groups" onClick={onCollapseAll}>
+            <IconBtn size="sm" title="Collapse all groups" onClick={onCollapseAll}>
               <IcCollapseAll />
             </IconBtn>
           ) : null}
-          <IconBtn class="w-[26px] h-[26px]" title="New session" onClick={() => setShowNew(true)}>
+          <IconBtn size="sm" title="New session" onClick={() => setShowNew(true)}>
             <IcPlus />
           </IconBtn>
         </span>

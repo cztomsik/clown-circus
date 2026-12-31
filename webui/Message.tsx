@@ -6,7 +6,7 @@ import { Markdown } from './components';
 import { StatusStrip } from './StatusStrip';
 
 const PRE = 'm-0 py-2 px-2.5 whitespace-pre-wrap break-words';
-const Pre = ({ text, class: cls = PRE }) => <pre class={cls}>{text ?? ''}</pre>;
+const Pre = ({ text, class: className = PRE }) => <pre class={className}>{text ?? ''}</pre>;
 const DIM_PRE = 'm-0 text-dim text-xs font-mono whitespace-pre-wrap break-words';
 
 const isToolError = (c) =>
@@ -60,12 +60,12 @@ const buildBlocks = (messages) => {
   return blocks;
 };
 
-const Dot = ({ class: cls = 'bg-text3' }) => (
-  <span class={`w-1 h-1 rounded-full ${cls} flex-none self-center opacity-85`}></span>
+const Dot = ({ class: className = 'bg-text3' }) => (
+  <span class={`w-1 h-1 rounded-full ${className} flex-none self-center opacity-85`}></span>
 );
 
-const Guide = ({ class: cls = '', children }) => (
-  <div class={`mb-1.5 ml-[7px] py-1 pl-3.5 border-l border-line/70 ${cls}`}>{children}</div>
+const Guide = ({ class: className = '', children }) => (
+  <div class={`mb-1.5 ml-[7px] py-1 pl-3.5 border-l border-line/70 ${className}`}>{children}</div>
 );
 
 const Activity = ({ label, status = null, mono = false, children }) => (

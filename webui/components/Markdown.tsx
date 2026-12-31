@@ -72,5 +72,5 @@ export namespace Markdown {
   }
 }
 
-export const Markdown = ({ text, class: cls = null }: Markdown.Props) =>
-  <div class={cls ? `md ${cls}` : 'md'} dangerouslySetInnerHTML={{ __html: render(text) }} />;
+export const Markdown = ({ text, class: className = null }: Markdown.Props) =>
+  <div class={className ? `md ${className}` : 'md'} dangerouslySetInnerHTML={{ __html: render(text) }} />;

@@ -11,11 +11,11 @@ const vscodeLink = (cwd, p) => {
   return vscodeUri(abs);
 };
 
-const Path = ({ cwd, p, class: cls }) => {
+const Path = ({ cwd, p, class: className }) => {
   const href = vscodeLink(cwd, p);
   return href
-    ? <a class={cls} href={href} title="open in VS Code">{p}</a>
-    : <span class={cls}>{p ?? ''}</span>;
+    ? <a class={className} href={href} title="open in VS Code">{p}</a>
+    : <span class={className}>{p ?? ''}</span>;
 };
 
 const ReadFile = ({ a, cwd }) => (

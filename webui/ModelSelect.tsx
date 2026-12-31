@@ -164,7 +164,7 @@ const ModelSelect = ({ value, effort, onChange, onPickEffort }) => {
                           class={`w-[6px] h-[6px] rounded-full flex-none ${p.has_key ? 'bg-ok' : 'bg-text3 opacity-50'}`}></span>
                     <span class="text-sm font-medium text-ink truncate">{p.id}</span>
                   </button>
-                  <IconBtn class="w-[26px] h-[26px] mr-1" title="provider actions"
+                  <IconBtn size="sm" class="mr-1" title="provider actions"
                            onClick={(e: any) => setMenu(menu?.id === p.id ? null : { id: p.id, el: e.currentTarget })}>
                     <IcDots />
                   </IconBtn>
