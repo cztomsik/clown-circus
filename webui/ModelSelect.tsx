@@ -26,7 +26,7 @@ const RowMenu = ({ anchor, items, onClose }) => {
   }, []);
   if (!pos) return null;
   return createPortal(
-    <div data-row-menu class="menu-card fixed z-[70] min-w-[190px] rounded-xl border border-line p-1 shadow-2xl"
+    <div data-row-menu class="bg-panel fixed z-[70] min-w-[190px] rounded-xl border border-line p-1 shadow-2xl"
          style={{ left: `${pos.left}px`, top: `${pos.top}px` }}>
       {items.map((it) => (
         <button key={it.label} type="button" title={it.title}

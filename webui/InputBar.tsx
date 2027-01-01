@@ -80,7 +80,7 @@ export const InputBar = ({ running, current, value, onValue, onKey, onSend, onSt
          {...(visionCapable ? { onDragEnter, onDragLeave, onDragOver, onDrop } : {})}>
       <div class="relative mx-auto max-w-3xl">
         {showPal ? (
-          <div class="menu-card absolute bottom-full inset-x-0 z-40 mb-2 rounded-xl border border-line p-1 shadow-2xl">
+          <div class="bg-panel absolute bottom-full inset-x-0 z-40 mb-2 rounded-xl border border-line p-1 shadow-2xl">
             {matches.map((c, i) => (
               <button key={c.name} type="button" title={c.hint}
                       class={`${MENU_ITEM} text-ink ${i === palIdx ? 'bg-material2' : 'hover:bg-material2'}`}

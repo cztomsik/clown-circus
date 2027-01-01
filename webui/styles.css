@@ -127,11 +127,6 @@ details.q-activity.disc[open] > summary .disc-chevron { transform: rotate(90deg)
   background: linear-gradient(var(--color-accent), var(--color-accent2));
 }
 
-/* Opaque card for the ⋮ menu (fully solid, so nothing behind shows through). */
-.menu-card {
-  background: var(--color-panel);
-}
-
 /* Eyebrow label: small uppercase section heading (700, .05em tracking).
    Callers add only layout classes (padding/margin). */
 .eyebrow {
@@ -141,5 +136,3 @@ details.q-activity.disc[open] > summary .disc-chevron { transform: rotate(90deg)
   text-transform: uppercase;
   color: var(--color-text3);
 }
-
-
